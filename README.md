@@ -1,8 +1,8 @@
-# Slop New York
+# Meow City
 
-A New York City simulation built with [three.js](https://threejs.org/), WebGPURenderer, and TSL. Explore Manhattan on foot, by car, by bicycle, or by helicopter.
+A New York City simulation built with [three.js](https://threejs.org/), WebGPURenderer, and TSL. Explore Manhattan on foot, by car, by bicycle, or by helicopter — with GTA-style missions, weapons and a wanted system.
 
-[Try it live](https://mrdoob.github.io/slop-newyork/)
+[Try it live](https://meow-city.onrender.com/)
 
 ## Make it your own
 

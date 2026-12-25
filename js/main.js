@@ -115,7 +115,7 @@ async function initApp() {
     renderer.dispose();
     renderer.domElement.remove();
     if (loadingFill) loadingFill.parentElement.style.visibility = 'hidden';
-    if (loadingStatus) loadingStatus.textContent = 'Slop New York needs WebGPU, which this browser does not have. Try a recent Chrome, Edge or Safari.';
+    if (loadingStatus) loadingStatus.textContent = 'Meow City needs WebGPU, which this browser does not have. Try a recent Chrome, Edge or Safari.';
     return;
   }
   markInit('renderer');
@@ -168,17 +168,17 @@ async function initApp() {
     colliders: (x, z, r) => controllerManager.nearColliders(x, z, r),
     contact: (c, x, y, z, r, out) => controllerManager.sphereContact(c, x, y, z, r, out)
   });
-  // Reuse teleport placement so saved players return at rest, close to their last positions.
+  // Return only the active body to where it was saved; the other three are re-synced around it on the
+  // next mode switch (switchMode hands the position over), so a stale save can never strand them apart.
   try {
     const saved = JSON.parse(localStorage.getItem('nyc-player-state'));
     if (saved?.version === 1) {
-      for (const mode of Object.keys(controllerManager.entities)) {
-        const p = saved.entities?.[mode];
-        if (!p || ![p.x, p.y, p.z, p.heading].every(Number.isFinite)) continue;
-        controllerManager.setMode(mode);
+      const mode = Object.hasOwn(controllerManager.entities, saved.activeMode) ? saved.activeMode : 'car';
+      controllerManager.setMode(mode);
+      const p = saved.entities?.[mode];
+      if (p && [p.x, p.y, p.z, p.heading].every(Number.isFinite)) {
         controllerManager.teleportActiveTo(p.x, p.z, p.heading, p.y);
       }
-      controllerManager.setMode(Object.hasOwn(controllerManager.entities, saved.activeMode) ? saved.activeMode : 'car');
     }
   } catch { /* Missing or unavailable storage does not prevent playing. */ }
 
@@ -387,7 +387,7 @@ async function initApp() {
   }
 
   function selectMode(mode) {
-    controllerManager.setMode(mode);
+    controllerManager.switchMode(mode);
     touchControls.setMode(controllerManager.activeMode);
     gamepadControls.reset();
     modeButtons.forEach((btn) => {

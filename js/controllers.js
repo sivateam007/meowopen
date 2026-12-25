@@ -341,6 +341,27 @@ class ThirdPersonControllerManager {
     if (mode !== 'car' && car?.carState) car.carState.value.x = car.carState.value.w = 0;
   }
 
+  // GTA-style handover between the four player bodies: the newly selected body starts where the previous
+  // one stood — stepping out to the driver's side, or a vehicle arriving where you are — so the camera
+  // never flies across the map to a body that wandered off on its own (the "Walk shows the man anywhere"
+  // bug). findTeleportPosition keeps the arrival clear of buildings and of the other three bodies.
+  switchMode(mode) {
+    if (!this.entities[mode] || mode === this.activeMode) return;
+    const prev = this.getActiveEntity();
+    const from = { x: prev.position.x, z: prev.position.z, heading: prev.heading };
+    this.setMode(mode);
+    let x = from.x;
+    let z = from.z;
+    if (mode === 'person' || mode === 'cyclist') {
+      // Step out beside the driver's door instead of landing inside the vehicle's footprint.
+      const h = Number.isFinite(from.heading) ? from.heading : 0;
+      x += Math.cos(h) * 1.3;
+      z -= Math.sin(h) * 1.3;
+    }
+    // A helicopter arriving overhead hovers at a fixed low altitude; everything else meets the ground.
+    this.teleportActiveTo(x, z, from.heading, mode === 'helicopter' ? 92 : null);
+  }
+
   getActiveEntity() {
     return this.entities[this.activeMode];
   }

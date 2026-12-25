@@ -1,6 +1,6 @@
 # Porting to another city
 
-Slop New York is built around real Manhattan data, but most of the engine doesn't care which city it draws. This guide
+Meow City is built around real Manhattan data, but most of the engine doesn't care which city it draws. This guide
 lists what you can keep, what reads replaceable data, and what is New York through and through, so you know where to
 start when you fork it for your own city.
 
