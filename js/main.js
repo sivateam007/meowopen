@@ -327,6 +327,11 @@ async function initApp() {
   touchControls.onAvailabilityChange = placeModeIndicator;
 
   const elFps = document.getElementById('hud-fps');
+  const elBreakdown = document.getElementById('hud-breakdown');
+  // Frame-time breakdown state: cpuMs is the smoothed wall time of a whole loop iteration, gpuMs the
+  // smoothed time the queue stayed busy behind it (sampled via onSubmittedWorkDone, read every 250ms).
+  let cpuMs = 0;
+  let gpuMs = 0;
   const elMode = document.getElementById('hud-active-mode');
   const elCamera = document.getElementById('hud-active-camera');
   const elSpeed = document.getElementById('hud-speed');
@@ -847,6 +852,27 @@ async function initApp() {
       if (elFps) {
         elFps.textContent = String(currentFps);
         elFps.className = currentFps >= 50 ? 'fps-ok' : currentFps >= 30 ? 'fps-warn' : 'fps-bad';
+      }
+      // Frame-time breakdown. A single fps number cannot say whether a slow frame is spent on the
+      // simulation the CPU submits or on the passes the GPU draws, and the two need opposite fixes:
+      // GPU >> CPU means fewer passes / smaller targets, CPU ~= GPU means less simulation per frame.
+      // CPU is the smoothed wall time of one whole loop iteration; GPU is how long the queue stayed
+      // busy behind it, sampled every ~15 frames and only read back on this 250ms HUD tick.
+      cpuMs = cpuMs === 0 ? rawDt * 1000 : cpuMs * 0.7 + rawDt * 1000 * 0.3;
+      if (elBreakdown) {
+        if (gpuMs > 0) {
+          elBreakdown.textContent = `cpu ${cpuMs.toFixed(1)} / gpu ${gpuMs.toFixed(1)} ms`;
+        } else {
+          elBreakdown.textContent = `cpu ${cpuMs.toFixed(1)} ms`;
+        }
+      }
+      if (renderer.backend && renderer.backend.device) {
+        const queue = renderer.backend.device.queue;
+        const t0 = performance.now();
+        Promise.resolve(queue.onSubmittedWorkDone()).then(() => {
+          const busy = performance.now() - t0;
+          gpuMs = gpuMs === 0 ? busy : gpuMs * 0.7 + busy * 0.3;
+        }).catch(() => {});
       }
       if (elSpeed) elSpeed.textContent = String(mph);
       if (elSpeedMeter) elSpeedMeter.style.transform = `scaleX(${Math.min(1, mph / (topSpeedMph[mode] || 80))})`;
