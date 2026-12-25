@@ -24,6 +24,7 @@ import { NYCMapSystem } from './nyc-map.js';
 import { setupSceneCulling, updateSceneCulling } from './scene-culling.js';
 import { CityAudioSystem } from './audio-system.js';
 import { createMissionSystem } from './mission-system.js';
+import { createWantedSystem } from './wanted-system.js';
 
 // Application setup, shader warm-up and frame loop.
 
@@ -171,11 +172,14 @@ async function initApp() {
   });
   // A traffic vehicle that plows into the player hurts them: armor absorbs the first hits,
   // then health drains until the player respawns at the spawn.
+  // Hitting a pedestrian busts the player (wanted level up).
   let lastPlayerHitAt = 0;
   trafficSystem.setCollisionListener((event) => {
-    if (event.speed < 6 || performance.now() - lastPlayerHitAt < 500) return;
     const playerEntities = [controllerManager.entities.person, controllerManager.entities.car, controllerManager.entities.cyclist];
-    if (!playerEntities.includes(event.a) && !playerEntities.includes(event.b)) return;
+    const playerHit = playerEntities.includes(event.a) || playerEntities.includes(event.b);
+    if (playerHit && event.kind === 'pedestrian') wantedSystem.bust();
+    if (event.speed < 6 || performance.now() - lastPlayerHitAt < 500) return;
+    if (!playerHit) return;
     lastPlayerHitAt = performance.now();
     controllerManager.takeDamage(Math.min(20, Math.max(5, Math.round(event.speed * 2))));
   });
@@ -661,6 +665,18 @@ async function initApp() {
     }
   });
 
+  // Wanted system: busts when the player hits a pedestrian; decays after a while.
+  const wantedSystem = createWantedSystem({
+    onEvent: (type, event) => {
+      if (type === 'wanted') {
+        missionStatus = `Wanted: ${event.level}`;
+      } else if (type === 'wantedCleared') {
+        missionStatus = 'Missions: none';
+      }
+      renderMissionStatus(missionStatus);
+    }
+  });
+
   if (hudToggleBtn) {
     hudToggleBtn.addEventListener('click', () => {
       document.body.classList.toggle('hud-minimized');
@@ -841,6 +857,7 @@ async function initApp() {
     gamepadControls.update(dt);
     controllerManager.update(dt, elapsed, cameraSystem.initialized ? cameraSystem.currentPos : null);
     missionSystem.update(elapsed);
+    wantedSystem.update(elapsed);
     cameraSystem.update(dt, elapsed);
     streetDetails.signalClock.value = elapsed;
     trafficSystem.update(
