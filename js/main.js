@@ -25,6 +25,7 @@ import { setupSceneCulling, updateSceneCulling } from './scene-culling.js';
 import { CityAudioSystem } from './audio-system.js';
 import { createMissionSystem } from './mission-system.js';
 import { createWantedSystem } from './wanted-system.js';
+import { collectWeaponPickup } from './weapons.js';
 
 // Application setup, shader warm-up and frame loop.
 
@@ -677,6 +678,14 @@ async function initApp() {
     }
   });
 
+  // Weapon pickups: collect a pistol by walking over its point.
+  const weaponCollected = new Set();
+  function checkWeaponPickups() {
+    const ent = controllerManager.getActiveEntity();
+    if (!ent || !ent.position) return null;
+    return collectWeaponPickup(weaponCollected, { x: ent.position.x, z: ent.position.z });
+  }
+
   if (hudToggleBtn) {
     hudToggleBtn.addEventListener('click', () => {
       document.body.classList.toggle('hud-minimized');
@@ -858,6 +867,12 @@ async function initApp() {
     controllerManager.update(dt, elapsed, cameraSystem.initialized ? cameraSystem.currentPos : null);
     missionSystem.update(elapsed);
     wantedSystem.update(elapsed);
+    const weaponPickup = checkWeaponPickups();
+    if (weaponPickup) {
+      showMissionToast('Picked up a pistol');
+      missionStatus = 'Armed: pistol';
+      renderMissionStatus(missionStatus);
+    }
     cameraSystem.update(dt, elapsed);
     streetDetails.signalClock.value = elapsed;
     trafficSystem.update(
