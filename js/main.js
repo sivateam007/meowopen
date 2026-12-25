@@ -23,6 +23,7 @@ import { LightingSystem } from './lighting.js';
 import { NYCMapSystem } from './nyc-map.js';
 import { setupSceneCulling, updateSceneCulling } from './scene-culling.js';
 import { CityAudioSystem } from './audio-system.js';
+import { createMissionSystem } from './mission-system.js';
 
 // Application setup, shader warm-up and frame loop.
 
@@ -614,6 +615,42 @@ async function initApp() {
   });
   syncVehicleButtons();
 
+  // Mission status line & toasts, driven by the mission system's events.
+  const elMission = document.getElementById('hud-mission');
+  function renderMissionStatus(text) {
+    if (elMission) elMission.replaceChildren(text ? [text] : []);
+  }
+  function showMissionToast(text) {
+    let host = document.getElementById('mission-toasts');
+    if (!host) {
+      host = document.createElement('div');
+      host.id = 'mission-toasts';
+      host.className = 'mission-toasts';
+      document.body.appendChild(host);
+    }
+    const el = document.createElement('div');
+    el.className = 'mission-toast';
+    el.textContent = text;
+    host.appendChild(el);
+    setTimeout(() => el.remove(), 4500);
+  }
+  let missionStatus = 'Missions: none';
+  const missionSystem = createMissionSystem({
+    controllerManager,
+    onEvent: (type, event) => {
+      if (type === 'missionStart') {
+        showMissionToast(`Mission: ${event.mission.name}`);
+        missionStatus = `${event.mission.name} — go!`;
+      } else if (type === 'missionProgress') {
+        missionStatus = `${event.mission.name} — ${event.label}`;
+      } else if (type === 'missionComplete') {
+        showMissionToast(`Mission complete: ${event.mission.name}! Reward: $${(event.reward / 100).toFixed(2)}`);
+        missionStatus = 'Missions: none';
+      }
+      renderMissionStatus(missionStatus);
+    }
+  });
+
   if (hudToggleBtn) {
     hudToggleBtn.addEventListener('click', () => {
       document.body.classList.toggle('hud-minimized');
@@ -793,6 +830,7 @@ async function initApp() {
     // Update 3rd-person controllers, camera, signals, traffic & vehicle collisions, building LODs, and dynamic shadow focus
     gamepadControls.update(dt);
     controllerManager.update(dt, elapsed, cameraSystem.initialized ? cameraSystem.currentPos : null);
+    missionSystem.update(elapsed);
     cameraSystem.update(dt, elapsed);
     streetDetails.signalClock.value = elapsed;
     trafficSystem.update(
