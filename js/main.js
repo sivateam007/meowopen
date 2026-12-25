@@ -1,11 +1,11 @@
 import * as THREE from 'three/webgpu';
-import { pass, mrt, output, normalView, positionView, metalness, roughness, specularColorBlended, vec2, smoothstep } from 'three/tsl';
+import { pass, mrt, output, normalView, positionView, metalness, roughness, specularColorBlended, vec2, vec4, smoothstep } from 'three/tsl';
 import { ssr } from 'three/addons/tsl/display/SSRNode.js';
 import { ao } from 'three/addons/tsl/display/GTAONode.js';
 import { denoise } from 'three/addons/tsl/display/DenoiseNode.js';
 import { fsr1 } from 'three/addons/tsl/display/FSR1Node.js';
 import { createPostProcessing } from './post-processing.js';
-import { COARSE_POINTER } from './perf-tier.js';
+import { COARSE_POINTER, LOW_GPU, RENDER_SCALE, USE_SSR, USE_GTAO, SHADOW_TILE } from './perf-tier.js';
 import { ClusteredLighting } from 'three/addons/lighting/ClusteredLighting.js';
 import { getLocationLabel, isTypingInField, ROADS, NYC_LANDMARKS, TELEPORT_LOCATIONS } from './city-config.js';
 import { buildCityGrid } from './city-grid.js';
@@ -265,9 +265,9 @@ async function initApp() {
   // 8 bits are plenty for these, which keeps the attachments at 24 bytes a sample
   scenePass.getTexture('ssrRough').type = THREE.UnsignedByteType;
   scenePass.getTexture('specular').type = THREE.UnsignedByteType;
-  // The scene renders at 3/4 of the resolution (with MSAA) and FidelityFX Super Resolution 1 reconstructs the full
-  // resolution, which cuts the GPU frame time by about a third.
-  const RENDER_SCALE = 0.75;
+  // The scene renders below native resolution (RENDER_SCALE from perf-tier.js: 0.5 on the budget
+  // tier, 0.75 on desktop) and FidelityFX Super Resolution 1 reconstructs the full resolution,
+  // which cuts the GPU frame time by about a third.
   scenePass.setResolutionScale(RENDER_SCALE);
 
   const scenePassColor = scenePass.getTextureNode('output');
@@ -275,34 +275,44 @@ async function initApp() {
   const scenePassNormal = scenePass.getTextureNode('normal');
   const scenePassSSRRough = scenePass.getTextureNode('ssrRough');
 
-  const ssrPass = ssr(scenePassColor, scenePassDepth, scenePassNormal, {
-    metalnessNode: scenePassSSRRough.r, // only skips the pixels SSR doesn't reflect on, since F0 comes from specularNode
-    roughnessNode: scenePassSSRRough.g,
-    specularNode: scenePass.getTextureNode('specular'),
-    camera: cameraSystem.camera
-  });
-  // Reflections at the scene's own resolution, which keeps them sharp (about 3 ms more than half of it on an M1)
-  ssrPass.resolutionScale = RENDER_SCALE;
-  ssrPass.blurQuality = 1;
-  ssrPass.maxDistance.value = 42;
-  ssrPass.thickness.value = 0.85;
-  // Fewer coarse steps, then refine detected hits to keep reflection edges precise.
-  ssrPass.quality.value = 0.25;
-  ssrPass.binaryRefine = true;
-  ssrPass.intensity.value = 0.50;
-  ssrPass.screenEdgeFadeBlack = true;
+  // SSR and GTAO are ray-marched / multi-tap fullscreen passes over the scene's depth and normals,
+  // and the denoise filter reads those buffers a third time. On a budget GPU (Adreno 6xx, Mali-G)
+  // those three passes are most of the frame - SSR alone was the difference between 60 fps on a
+  // desktop and 2-10 fps on a phone. The budget tier skips all three and feeds the compositor
+  // neutral values instead: no reflections, no contact darkening, everything else untouched.
+  let reflections = vec4(0);
+  let occlusion = vec4(1);
+  if (USE_SSR) {
+    const ssrPass = ssr(scenePassColor, scenePassDepth, scenePassNormal, {
+      metalnessNode: scenePassSSRRough.r, // only skips the pixels SSR doesn't reflect on, since F0 comes from specularNode
+      roughnessNode: scenePassSSRRough.g,
+      specularNode: scenePass.getTextureNode('specular'),
+      camera: cameraSystem.camera
+    });
+    // Reflections at the scene's own resolution, which keeps them sharp (about 3 ms more than half of it on an M1)
+    ssrPass.resolutionScale = RENDER_SCALE;
+    ssrPass.blurQuality = 1;
+    ssrPass.maxDistance.value = 42;
+    ssrPass.thickness.value = 0.85;
+    // Fewer coarse steps, then refine detected hits to keep reflection edges precise.
+    ssrPass.quality.value = 0.25;
+    ssrPass.binaryRefine = true;
+    ssrPass.intensity.value = 0.50;
+    ssrPass.screenEdgeFadeBlack = true;
 
-  // Roughness mip blur must not spread reflections back onto matte or nonreflective surfaces; distant ones fade out.
-  const reflectionMask = scenePassSSRRough.r.mul(smoothstep(maxSSRRoughness, 0.55, scenePassSSRRough.g));
-  const reflections = ssrPass.mul(reflectionMask);
-
-  // Ground Truth Ambient Occlusion from the same depth and normals: contact shading under cars and people and along
-  // the foot of every wall. Without a depth pre-pass it can only darken the lit image, so it stays short-range.
-  const aoPass = ao(scenePassDepth, scenePassNormal, cameraSystem.camera);
-  aoPass.resolutionScale = 0.5 * RENDER_SCALE; // half of the scene's resolution: no sharper at more, and the cost doubles
-  aoPass.radius.value = 2.0;
-  // Edge-aware filter for GTAO's per-pixel noise pattern (no TRAA to resolve it over time)
-  const occlusion = denoise(aoPass.getTextureNode(), { depth: scenePassDepth, normal: scenePassNormal, camera: cameraSystem.camera });
+    // Roughness mip blur must not spread reflections back onto matte or nonreflective surfaces; distant ones fade out.
+    const reflectionMask = scenePassSSRRough.r.mul(smoothstep(maxSSRRoughness, 0.55, scenePassSSRRough.g));
+    reflections = ssrPass.mul(reflectionMask);
+  }
+  if (USE_GTAO) {
+    // Ground Truth Ambient Occlusion from the same depth and normals: contact shading under cars and people and along
+    // the foot of every wall. Without a depth pre-pass it can only darken the lit image, so it stays short-range.
+    const aoPass = ao(scenePassDepth, scenePassNormal, cameraSystem.camera);
+    aoPass.resolutionScale = 0.5 * RENDER_SCALE; // half of the scene's resolution: no sharper at more, and the cost doubles
+    aoPass.radius.value = 2.0;
+    // Edge-aware filter for GTAO's per-pixel noise pattern (no TRAA to resolve it over time)
+    occlusion = denoise(aoPass.getTextureNode(), { depth: scenePassDepth, normal: scenePassNormal, camera: cameraSystem.camera });
+  }
   const sceneColor = fsr1(scenePassColor).getTextureNode();
   const colorGrade = createPostProcessing(renderer, sceneColor, reflections, occlusion.r);
   const renderPipeline = new THREE.RenderPipeline(renderer, colorGrade.outputNode);

@@ -24,6 +24,7 @@ import { SkyMesh } from 'three/addons/objects/SkyMesh.js';
 import { SunLight } from 'three/addons/lights/SunLight.js';
 import { SunLightNode } from 'three/addons/lights/SunLightNode.js';
 import { cityUniforms } from './tsl-materials.js';
+import { SHADOW_TILE } from './perf-tier.js';
 
 // Atmospheric sky, environment lighting, sunlight and time-of-day presets.
 
@@ -268,8 +269,10 @@ class LightingSystem {
     this.sunLight = new SunLight(TIME_PRESETS.golden.lightColor, TIME_PRESETS.golden.lightIntensity);
     this.sunLight.position.copy(TIME_PRESETS.golden.sunDir);
     this.sunLight.castShadow = true;
-    // Two cascades share a 4096x2048 atlas (2048px tiles), cutting shadow-map texel fill by 56% vs 3072px tiles.
-    const tile = 2048;
+    // Two cascades share one atlas (2048px tiles), cutting shadow-map texel fill by 56% vs 3072px tiles.
+    // The budget tier halves it again: at a 0.5 render scale the extra texel detail lands below a pixel,
+    // while the fill saving is 4x on a GPU that redraws this atlas every single frame.
+    const tile = SHADOW_TILE;
     this.sunLight.shadow.mapSize.set(tile, tile);
     this.sunLight.shadow.camera.near = 0.5;
     this.sunLight.shadow.camera.far = 220;
