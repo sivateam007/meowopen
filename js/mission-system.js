@@ -6,8 +6,8 @@
 
 import { TELEPORT_LOCATIONS } from './city-config.js';
 
-// A stop counts once the player is this close to its point.
-const STOP_RADIUS = 1.5;
+// A stop counts once the player is this close to its point (generous: teleports/collisions can nudge a few metres).
+const STOP_RADIUS = 20;
 
 const point = (key) => {
   const p = TELEPORT_LOCATIONS[key];

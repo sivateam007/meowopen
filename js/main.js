@@ -673,11 +673,10 @@ async function initApp() {
   const wantedSystem = createWantedSystem({
     onEvent: (type, event) => {
       if (type === 'wanted') {
-        missionStatus = `Wanted: ${event.level}`;
+        showMissionToast(`Wanted level ${event.level}!`);
       } else if (type === 'wantedCleared') {
-        missionStatus = 'Missions: none';
+        showMissionToast('Wanted level cleared');
       }
-      renderMissionStatus(missionStatus);
     }
   });
 
@@ -904,14 +903,12 @@ async function initApp() {
     if (weaponPickup) {
       armed = true;
       showMissionToast('Picked up a pistol — press F to shoot');
-      missionStatus = 'Armed: pistol';
-      renderMissionStatus(missionStatus);
     }
     const healthPickup = checkHealthPickups();
     if (healthPickup) {
       controllerManager.stats.health = Math.min(controllerManager.stats.maxHealth, controllerManager.stats.health + 40);
       controllerManager.stats.armor = Math.min(100, (controllerManager.stats.armor || 0) + 25);
-      showMissionToast(`Health pickup (+40 HP / +25 armor)`);
+      showMissionToast('Health pickup (+40 HP / +25 armor)');
     }
     // Simple police consequence: when wanted, a nearby NYPD cruiser can bust the player.
     if (wantedSystem.wanted > 0) {
