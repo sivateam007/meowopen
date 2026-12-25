@@ -1,5 +1,16 @@
 const vm = require('node:vm');
 
+// Harnesses written before perf-tier.js existed load modules that import its budget constants, and Node
+// has no matchMedia/navigator, so it always resolves to the desktop tier — stub those values centrally
+// instead of editing every imports map. An explicit entry in a harness's imports still wins.
+const FALLBACK_STUBS = {
+  './perf-tier.js': {
+    COARSE_POINTER: false, LOW_CPU: false, SMALL_DEVICE: false,
+    PED_POOL: 480, PED_BASE_COUNT: 340, CAR_COUNT: 200,
+    LOW_GPU: false, RENDER_SCALE: 0.75, USE_SSR: true, USE_GTAO: true, SHADOW_TILE: 2048
+  }
+};
+
 // Keep the existing isolated unit harnesses synchronous. Only the app's static import/export declarations
 // are adapted; dependencies are explicit namespace stubs, and the production function bodies run unchanged.
 function loadModule(source, { imports = {}, globals = {}, filename = 'module.js' } = {}) {
@@ -10,9 +21,10 @@ function loadModule(source, { imports = {}, globals = {}, filename = 'module.js'
     return [match[1], match[2] || match[1]];
   });
   let code = source.replace(/^import\s+(\*[\s\S]*?|\{[\s\S]*?\})\s+from\s+(['"])([^'"\n]+)\2\s*;/gm, (_declaration, bindings, _quote, specifier) => {
-    if (!Object.hasOwn(imports, specifier)) throw new Error(`Missing import stub: ${specifier}`);
+    const explicit = Object.hasOwn(imports, specifier);
+    if (!explicit && !Object.hasOwn(FALLBACK_STUBS, specifier)) throw new Error(`Missing import stub: ${specifier}`);
     const namespace = /^\*\s+as\s+([\w$]+)$/.exec(bindings.trim());
-    const target = `imports[${JSON.stringify(specifier)}]`;
+    const target = explicit ? `imports[${JSON.stringify(specifier)}]` : JSON.stringify(FALLBACK_STUBS[specifier]);
     if (namespace) return `const ${namespace[1]} = ${target};`;
     const fields = names(bindings.slice(1, -1)).map(([name, local]) => `${name}: ${local}`);
     return `const { ${fields.join(', ')} } = ${target};`;
