@@ -2290,6 +2290,7 @@ function createTrafficSystem(scene, sidewalks, obstacles, signalIntersections) {
     peds: pedestrianSystem.peds,
     fallen: pedestrianSystem.fallen,
     setWorld: pedestrianSystem.setWorld,
+    shootNearest: pedestrianSystem.shootNearest,
     network
   };
 }

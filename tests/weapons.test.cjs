@@ -9,10 +9,13 @@ const source = readFileSync(join(__dirname, '../js/weapons.js'), 'utf8');
 const TELEPORT_LOCATIONS = {
   empire: { x: 4, z: 477, heading: 0 },
   bryant: { x: -306.7, z: 84.5, heading: Math.PI / 2 },
-  henge: { x: 233.1, z: 636.9, heading: -Math.PI / 2 }
+  henge: { x: 233.1, z: 636.9, heading: -Math.PI / 2 },
+  timessq: { x: -581.2, z: -324.1, heading: 0 },
+  grandcentral: { x: 303, z: 163.4, heading: Math.PI },
+  flatiron: { x: 4, z: 1352.7, heading: 0 }
 };
 
-const { WEAPON_PICKUPS, collectWeaponPickup } = loadModule(source, {
+const { WEAPON_PICKUPS, HEALTH_PICKUPS, collectWeaponPickup, collectHealthPickup } = loadModule(source, {
   imports: { './city-config.js': { TELEPORT_LOCATIONS } }
 });
 
@@ -29,4 +32,13 @@ test('collecting walks over a pickup point collects it', () => {
   assert.equal(collectWeaponPickup(collected, at('henge')), 'henge');
   assert.equal(collectWeaponPickup(collected, at('henge')), null, 'collected pickups are skipped');
   assert.equal(collectWeaponPickup(collected, { x: 0, z: 0 }), null, 'points without a pickup collect nothing');
+});
+
+test('health pickups restore by walking over a health point', () => {
+  const collected = new Set();
+  const at = (key) => ({ x: TELEPORT_LOCATIONS[key].x, z: TELEPORT_LOCATIONS[key].z });
+  assert.equal(collectHealthPickup(collected, at('timessq')), 'timessq');
+  assert.equal(collectHealthPickup(collected, at('grandcentral')), 'grandcentral');
+  assert.equal(collectHealthPickup(collected, at('flatiron')), 'flatiron');
+  assert.equal(collectHealthPickup(collected, at('flatiron')), null);
 });

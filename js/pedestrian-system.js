@@ -1215,10 +1215,30 @@ function createPedestrianSystem(network, { player, nearEdges, nearSignals, mayCr
 
   const smoothstep = (t) => (t <= 0 ? 0 : t >= 1 ? 1 : t * t * (3 - 2 * t));
 
+  // Hitscan shot from (x,z) toward the nearest standing pedestrian within range.
+  function shootNearest(x, z, range = 28) {
+    let best = null;
+    let bestD = range * range;
+    for (const p of peds) {
+      if (!p.placed || p.fall) continue;
+      const dx = p.x - x;
+      const dz = p.z - z;
+      const d = dx * dx + dz * dz;
+      if (d < bestD) { bestD = d; best = p; }
+    }
+    if (!best) return false;
+    const dx = best.x - x;
+    const dz = best.z - z;
+    const len = Math.hypot(dx, dz) || 1;
+    knockDown(best, { vx: (dx / len) * 10, vz: (dz / len) * 10, yawRate: 0, shape: { reach: 1, xHalf: 1, zFront: 1, zRear: 1, inside: () => false } });
+    return true;
+  }
+
   return {
     peds, meshes: pedCrowd.meshes, update, fallen,
     setWorld(w) { world = w; },
-    setHitListener(listener) { onHit = listener; }
+    setHitListener(listener) { onHit = listener; },
+    shootNearest
   };
 }
 

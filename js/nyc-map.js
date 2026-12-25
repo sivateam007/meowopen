@@ -432,6 +432,7 @@ class NYCMapSystem {
     this.allBlocks = allBlocks;
     this.onTeleport = onTeleport;
     this.onToggle = onToggle;
+    this.missionSystem = null;
 
     this.miniCanvas = document.getElementById('minimap-canvas');
     this.miniCtx = this.miniCanvas ? this.miniCanvas.getContext('2d') : null;
@@ -1126,6 +1127,22 @@ class NYCMapSystem {
       const wy = toY(this.waypoint.z);
       drawRoute(ctx, toX(ent.position.x), toY(ent.position.z), wx, wy, 4);
       drawWaypoint(ctx, wx, wy, 7);
+    }
+
+    // Active mission target blip
+    const target = this.missionSystem?.getTargetPoint?.();
+    if (target) {
+      const tx = toX(target.x);
+      const ty = toY(target.z);
+      ctx.save();
+      ctx.strokeStyle = MAP.halo;
+      ctx.lineWidth = 2.5;
+      ctx.fillStyle = '#ff7a3a';
+      ctx.beginPath();
+      ctx.arc(tx, ty, 5.5, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+      ctx.restore();
     }
 
     // Live Player Blip & Heading Arrow, with a slow pulse to find it at a glance

@@ -25,7 +25,7 @@ import { setupSceneCulling, updateSceneCulling } from './scene-culling.js';
 import { CityAudioSystem } from './audio-system.js';
 import { createMissionSystem } from './mission-system.js';
 import { createWantedSystem } from './wanted-system.js';
-import { collectWeaponPickup } from './weapons.js';
+import { collectWeaponPickup, collectHealthPickup } from './weapons.js';
 
 // Application setup, shader warm-up and frame loop.
 
@@ -368,9 +368,9 @@ async function initApp() {
 
   // Keyboard guide for each mode: [keys, action]
   const controlHints = {
-    person: [[['W', 'S'], 'Walk / Run'], [['A', 'D'], 'Turn'], [['Space'], 'Jump'], [['Drag'], 'Orbit']],
-    car: [[['W', 'S'], 'Drive / Reverse'], [['A', 'D'], 'Steer'], [['B'], 'Horn'], [['G'], 'Change Car'], [['Drag'], 'Orbit']],
-    cyclist: [[['W', 'S'], 'Pedal / Brake'], [['Space'], 'Brake'], [['A', 'D'], 'Lean & Turn'], [['Drag'], 'Orbit']],
+    person: [[['W', 'S'], 'Walk / Run'], [['A', 'D'], 'Turn'], [['Space'], 'Jump'], [['F'], 'Shoot'], [['Drag'], 'Orbit']],
+    car: [[['W', 'S'], 'Drive / Reverse'], [['A', 'D'], 'Steer'], [['B'], 'Horn'], [['G'], 'Change Car'], [['F'], 'Shoot'], [['Drag'], 'Orbit']],
+    cyclist: [[['W', 'S'], 'Pedal / Brake'], [['Space'], 'Brake'], [['A', 'D'], 'Lean & Turn'], [['F'], 'Shoot'], [['Drag'], 'Orbit']],
     helicopter: [[['W', 'S'], 'Pitch'], [['A', 'D'], 'Yaw'], [['Space', 'E'], 'Ascend'], [['Q', 'C'], 'Descend']]
   };
   // Top speeds in mph (controllers.js caps them at 8.2, 36, 19 & 52 m/s): full scale of the speed meter
@@ -667,6 +667,7 @@ async function initApp() {
   });
   // Start the first mission without teleporting so the player keeps their current/restored position.
   missionSystem.start('pizza-delivery', 0, { teleport: false });
+  mapSystem.missionSystem = missionSystem;
 
   // Wanted system: busts when the player hits a pedestrian; decays after a while.
   const wantedSystem = createWantedSystem({
@@ -680,12 +681,39 @@ async function initApp() {
     }
   });
 
-  // Weapon pickups: collect a pistol by walking over its point.
+  // Weapon/health pickups.
   const weaponCollected = new Set();
+  const healthCollected = new Set();
+  let armed = false;
+  let lastShotAt = 0;
   function checkWeaponPickups() {
     const ent = controllerManager.getActiveEntity();
     if (!ent || !ent.position) return null;
     return collectWeaponPickup(weaponCollected, { x: ent.position.x, z: ent.position.z });
+  }
+  function checkHealthPickups() {
+    const ent = controllerManager.getActiveEntity();
+    if (!ent || !ent.position) return null;
+    return collectHealthPickup(healthCollected, { x: ent.position.x, z: ent.position.z });
+  }
+  function shoot() {
+    if (!armed) {
+      showMissionToast('No weapon — find a pistol pickup');
+      return false;
+    }
+    const now = performance.now();
+    if (now - lastShotAt < 350) return false;
+    lastShotAt = now;
+    const ent = controllerManager.getActiveEntity();
+    if (!ent || !ent.position) return false;
+    const hit = trafficSystem.shootNearest(ent.position.x, ent.position.z, 32);
+    if (hit) {
+      showMissionToast('Hit!');
+      wantedSystem.bust();
+    } else {
+      showMissionToast('No target');
+    }
+    return hit;
   }
 
   if (hudToggleBtn) {
@@ -747,6 +775,9 @@ async function initApp() {
         break;
       case 'KeyG':
         if (!e.repeat && !e.metaKey && !e.ctrlKey && !e.altKey && !mapSystem.isFullMapOpen) document.getElementById('btn-vehicle')?.click();
+        break;
+      case 'KeyF':
+        if (!e.repeat && !e.metaKey && !e.ctrlKey && !e.altKey && !mapSystem.isFullMapOpen) shoot();
         break;
     }
   });
@@ -871,9 +902,33 @@ async function initApp() {
     wantedSystem.update(elapsed);
     const weaponPickup = checkWeaponPickups();
     if (weaponPickup) {
-      showMissionToast('Picked up a pistol');
+      armed = true;
+      showMissionToast('Picked up a pistol — press F to shoot');
       missionStatus = 'Armed: pistol';
       renderMissionStatus(missionStatus);
+    }
+    const healthPickup = checkHealthPickups();
+    if (healthPickup) {
+      controllerManager.stats.health = Math.min(controllerManager.stats.maxHealth, controllerManager.stats.health + 40);
+      controllerManager.stats.armor = Math.min(100, (controllerManager.stats.armor || 0) + 25);
+      showMissionToast(`Health pickup (+40 HP / +25 armor)`);
+    }
+    // Simple police consequence: when wanted, a nearby NYPD cruiser can bust the player.
+    if (wantedSystem.wanted > 0) {
+      const ent = controllerManager.getActiveEntity();
+      if (ent?.position) {
+        for (const c of trafficSystem.cars) {
+          if (!c || !c.isPolice || !Number.isFinite(c.x)) continue;
+          const dx = c.x - ent.position.x;
+          const dz = c.z - ent.position.z;
+          if (dx * dx + dz * dz < 12 * 12) {
+            showMissionToast('Busted by NYPD!');
+            wantedSystem.clear();
+            controllerManager.respawn();
+            break;
+          }
+        }
+      }
     }
     cameraSystem.update(dt, elapsed);
     streetDetails.signalClock.value = elapsed;

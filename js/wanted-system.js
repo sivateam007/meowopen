@@ -25,11 +25,18 @@ export function createWantedSystem({ onEvent }) {
     onEvent('wanted', { level: wanted });
   }
 
+  function clear() {
+    if (wanted === 0) return;
+    wanted = 0;
+    onEvent('wantedCleared', { level: 0 });
+  }
+
   return {
     get wanted() {
       return wanted;
     },
     bust,
+    clear,
     update(elapsed) {
       lastElapsed = elapsed;
       maybeDecay(elapsed);

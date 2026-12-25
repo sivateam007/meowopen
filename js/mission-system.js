@@ -166,10 +166,24 @@ export function createMissionSystem({ controllerManager, onEvent }) {
     }
   }
 
+  function getTargetPoint() {
+    const m = activeId ? mission(activeId) : null;
+    if (!m) return null;
+    if (m.type === 'waypoints' || m.type === 'point2point') {
+      for (const key of m.stops) {
+        if (!visited.has(key)) return { ...point(key), label: m.name };
+      }
+      return null;
+    }
+    if (m.type === 'race') return { ...point(m.finish), label: m.name };
+    return null;
+  }
+
   return {
     start,
     stop,
     update,
+    getTargetPoint,
     get activeMissionId() {
       return activeId;
     }
