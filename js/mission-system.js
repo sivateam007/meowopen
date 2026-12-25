@@ -118,11 +118,11 @@ export function createMissionSystem({ controllerManager, onEvent }) {
     return null;
   }
 
-  function start(id, elapsed) {
+  function start(id, elapsed, options = {}) {
     const m = mission(id);
     if (!m || activeId) return false;
     const first = firstPoint(m);
-    if (first && controllerManager && controllerManager.teleportActiveTo) {
+    if (options.teleport !== false && first && controllerManager && controllerManager.teleportActiveTo) {
       controllerManager.teleportActiveTo(first.x, first.z, first.heading ?? 0);
     }
     activeId = id;

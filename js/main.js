@@ -665,6 +665,8 @@ async function initApp() {
       renderMissionStatus(missionStatus);
     }
   });
+  // Start the first mission without teleporting so the player keeps their current/restored position.
+  missionSystem.start('pizza-delivery', 0, { teleport: false });
 
   // Wanted system: busts when the player hits a pedestrian; decays after a while.
   const wantedSystem = createWantedSystem({
