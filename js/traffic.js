@@ -2281,6 +2281,27 @@ function createTrafficSystem(scene, sidewalks, obstacles, signalIntersections) {
     updateSparks(dt);
   }
 
+  function stealNearest(x, z, range = 4) {
+    let best = null;
+    let bestD = range * range;
+    for (const v of cars) {
+      if (!v.edge || !Number.isFinite(v.x)) continue;
+      const dx = v.x - x;
+      const dz = v.z - z;
+      const d = dx * dx + dz * dz;
+      if (d < bestD) { bestD = d; best = v; }
+    }
+    if (!best) return null;
+    const stolen = { bodyType: best.bodyType, x: best.x, z: best.z, yaw: best.yaw || 0, isPolice: !!best.isPolice };
+    best.edge = null;
+    best.conn = null;
+    best.trail = null;
+    best.x = -99999;
+    best.z = -99999;
+    best.speed = 0;
+    return stolen;
+  }
+
   return {
     group,
     update,
@@ -2291,6 +2312,7 @@ function createTrafficSystem(scene, sidewalks, obstacles, signalIntersections) {
     fallen: pedestrianSystem.fallen,
     setWorld: pedestrianSystem.setWorld,
     shootNearest: pedestrianSystem.shootNearest,
+    stealNearest,
     network
   };
 }

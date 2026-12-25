@@ -404,6 +404,34 @@ async function initApp() {
   }
 
   function selectMode(mode) {
+    // On foot + pressing Drive: steal a nearby traffic car if closer than your own car.
+    if (mode === 'car' && controllerManager.activeMode === 'person') {
+      const p = controllerManager.entities.person?.position;
+      const own = controllerManager.entities.car;
+      const dOwn = (p && own?.position) ? Math.hypot(own.position.x - p.x, own.position.z - p.z) : Infinity;
+      const stolen = (dOwn > 5) ? trafficSystem.stealNearest(p?.x ?? 0, p?.z ?? 0, 4) : null;
+      if (stolen) {
+        if (stolen.bodyType && own?.kind !== stolen.bodyType) controllerManager.setVehicle(stolen.bodyType);
+        const c = controllerManager.entities.car;
+        c.position.x = stolen.x; c.position.z = stolen.z; c.heading = stolen.yaw;
+        c.prevX = stolen.x; c.prevZ = stolen.z;
+        c.speed = 0; c.vx = 0; c.vz = 0; c.angularVel = 0; c.steerAngle = 0; c.wheelSpin = 0;
+        c.mesh.position.copy(c.position); c.mesh.rotation.y = c.heading;
+        controllerManager.setMode('car');
+        document.body.dataset.mode = 'car';
+        touchControls.setMode('car');
+        gamepadControls.reset();
+        modeButtons.forEach((btn) => btn.classList.toggle('active', btn.getAttribute('data-mode') === 'car'));
+        placeModeIndicator();
+        if (elMode) elMode.textContent = c.label;
+        renderControlHints('car');
+        syncVehicleButtons();
+        if (stolen.isPolice) wantedSystem.bust();
+        showMissionToast(`Stole a ${stolen.bodyType}!`);
+        if (cameraSystem.getActivePreset().category !== 'follow') selectCamera('chase', false);
+        return;
+      }
+    }
     controllerManager.switchMode(mode);
     touchControls.setMode(controllerManager.activeMode);
     gamepadControls.reset();
@@ -777,6 +805,11 @@ async function initApp() {
         break;
       case 'KeyF':
         if (!e.repeat && !e.metaKey && !e.ctrlKey && !e.altKey && !mapSystem.isFullMapOpen) shoot();
+        break;
+      case 'KeyE':
+        if (!e.repeat && !e.metaKey && !e.ctrlKey && !e.altKey && !mapSystem.isFullMapOpen && controllerManager.activeMode === 'person') {
+          selectMode('car');
+        }
         break;
     }
   });
