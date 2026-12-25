@@ -5,6 +5,7 @@ import { ao } from 'three/addons/tsl/display/GTAONode.js';
 import { denoise } from 'three/addons/tsl/display/DenoiseNode.js';
 import { fsr1 } from 'three/addons/tsl/display/FSR1Node.js';
 import { createPostProcessing } from './post-processing.js';
+import { COARSE_POINTER } from './perf-tier.js';
 import { ClusteredLighting } from 'three/addons/lighting/ClusteredLighting.js';
 import { getLocationLabel, isTypingInField, ROADS, NYC_LANDMARKS, TELEPORT_LOCATIONS } from './city-config.js';
 import { buildCityGrid } from './city-grid.js';
@@ -84,8 +85,11 @@ async function initApp() {
   // Firefox WebGL2 incurs a heavy renderbufferStorageMultisample + blitFramebuffer stall
   // on multisampled floating-point MRT post-processing render targets, so disable MSAA on Firefox.
   const isFirefox = typeof navigator !== 'undefined' && /Firefox\//.test(navigator.userAgent);
+  // MSAA on a phone's tiling GPU means every MRT attachment lives multisampled and gets
+  // resolved after each pass — measurable bandwidth on a device that is already bandwidth
+  // bound. COARSE_POINTER is the same signal touch-controls.js uses for touch UI.
   const renderer = new THREE.WebGPURenderer({
-    antialias: !isFirefox,
+    antialias: !isFirefox && !COARSE_POINTER,
     powerPreference: 'high-performance',
     reversedDepthBuffer: true
   });

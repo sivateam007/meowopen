@@ -157,11 +157,25 @@ body::after {
    ------------------------------------------------------------------------------------------------------------------ */
 .panel {
   background: var(--grain), var(--glass);
-  -webkit-backdrop-filter: blur(22px) saturate(170%);
-  backdrop-filter: blur(22px) saturate(170%);
+  /* 10px instead of 22px + saturate(): the blur runs against the live 3D canvas, and
+     the extra saturate() is a second full-panel pass for a difference nobody sees. */
+  -webkit-backdrop-filter: blur(10px);
+  backdrop-filter: blur(10px);
   border: 1px solid var(--glass-border);
   border-radius: var(--r-panel);
   box-shadow: inset 0 1px 0 var(--glass-highlight), var(--shadow);
+}
+
+/* Touch devices: blurring the live WebGPU canvas behind 13 panels is a compositor
+   pass per panel per frame, and a phone's tiling GPU is where it costs most. The
+   panels sit at 62% opacity over an opaque scene, so a flat translucent fill keeps
+   the glass look for a fraction of the cost. */
+@media (pointer: coarse) {
+  .panel,
+  .popover {
+    -webkit-backdrop-filter: none !important;
+    backdrop-filter: none !important;
+  }
 }
 
 /* ------------------------------------------------------------------------------------------------------------------
@@ -523,9 +537,9 @@ body.hud-minimized .icon-show {
   overscroll-behavior: contain;
   scrollbar-width: thin;
   color: var(--text);
+  /* No backdrop-filter here: --glass-strong is 88% opaque, so a 26px blur of what is
+     barely showing through cost a full-panel GPU pass for an invisible result. */
   background: var(--grain), var(--glass-strong);
-  -webkit-backdrop-filter: blur(26px) saturate(170%);
-  backdrop-filter: blur(26px) saturate(170%);
   border: 1px solid var(--glass-border);
   border-radius: 14px;
   box-shadow: inset 0 1px 0 var(--glass-highlight), 0 28px 60px -22px rgba(0, 0, 0, 0.8), 0 4px 14px rgba(0, 0, 0, 0.3);

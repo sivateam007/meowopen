@@ -69,6 +69,7 @@ import {
   streetZ
 } from './city-config.js';
 import { mulberry32 } from './random.js';
+import { SMALL_DEVICE } from './perf-tier.js';
 
 // Procedural city materials: facades and interiors, vegetation, roads, water and lighting effects.
 
@@ -130,10 +131,14 @@ function noiseTable() {
   _noiseTable = new THREE.DataTexture(data, NOISE_TABLE, NOISE_TABLE, THREE.RGBAFormat);
   _noiseTable.wrapS = _noiseTable.wrapT = THREE.RepeatWrapping;
   _noiseTable.magFilter = THREE.LinearFilter;
-  // Mipmaps & anisotropy for tableNoiseFiltered; every other lookup reads level 0
+  // Mipmaps & anisotropy for tableNoiseFiltered; every other lookup reads level 0.
+  // 16 taps of anisotropic filtering per fetch, four octaves deep, in both the road's normal and roughness
+  // node — the single most expensive texture op in the scene. A phone shades a fraction of the pixels a
+  // desktop does, so it pays full price for filtering it cannot resolve; 4 keeps the road from shimmering
+  // at grazing angles for a quarter of the bandwidth.
   _noiseTable.minFilter = THREE.LinearMipmapLinearFilter;
   _noiseTable.generateMipmaps = true;
-  _noiseTable.anisotropy = 16;
+  _noiseTable.anisotropy = SMALL_DEVICE ? 4 : 16;
   _noiseTable.needsUpdate = true;
   return _noiseTable;
 }
