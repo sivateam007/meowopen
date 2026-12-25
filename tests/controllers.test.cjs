@@ -881,3 +881,28 @@ test('setVehicle rebuilds the player car in place and keeps the driving state', 
   assert.equal(controller.setVehicle('minivan'), false, 'an unknown body is rejected');
   assert.equal(built, 1, 'an unknown body never reaches the builder');
 });
+
+test('takeDamage drains health through armor and respawns at zero', () => {
+  const { controller } = keyboardHarness();
+  controller.stats = { health: 100, armor: 0, maxHealth: 100 };
+  let respawns = 0;
+  controller.teleportActiveTo = () => { respawns++; };
+  controller.spawn = { x: 3.6, z: 12, heading: 0 };
+
+  controller.takeDamage(30);
+  assert.equal(controller.stats.health, 70, 'damage reduces health');
+  assert.equal(controller.stats.armor, 0, 'no armor yet');
+
+  controller.stats.armor = 20;
+  controller.takeDamage(10);
+  assert.equal(controller.stats.health, 70, 'armor absorbs the hit');
+  assert.equal(controller.stats.armor, 10, 'armor is reduced by the absorbed amount');
+
+  controller.takeDamage(35);
+  assert.equal(controller.stats.health, 45, 'the remaining damage drains health');
+  assert.equal(respawns, 0, 'no respawn yet');
+  controller.takeDamage(45);
+  assert.equal(respawns, 1, 'health at zero respawns');
+  assert.equal(controller.stats.health, 100, 'respawn restores max health');
+  assert.equal(controller.stats.armor, 0, 'respawn clears armor');
+});

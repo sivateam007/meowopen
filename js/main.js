@@ -169,6 +169,16 @@ async function initApp() {
     colliders: (x, z, r) => controllerManager.nearColliders(x, z, r),
     contact: (c, x, y, z, r, out) => controllerManager.sphereContact(c, x, y, z, r, out)
   });
+  // A traffic vehicle that plows into the player hurts them: armor absorbs the first hits,
+  // then health drains until the player respawns at the spawn.
+  let lastPlayerHitAt = 0;
+  trafficSystem.setCollisionListener((event) => {
+    if (event.speed < 6 || performance.now() - lastPlayerHitAt < 500) return;
+    const playerEntities = [controllerManager.entities.person, controllerManager.entities.car, controllerManager.entities.cyclist];
+    if (!playerEntities.includes(event.a) && !playerEntities.includes(event.b)) return;
+    lastPlayerHitAt = performance.now();
+    controllerManager.takeDamage(Math.min(20, Math.max(5, Math.round(event.speed * 2))));
+  });
   // Return only the active body to where it was saved; the other three are re-synced around it on the
   // next mode switch (switchMode hands the position over), so a stale save can never strand them apart.
   try {

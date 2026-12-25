@@ -219,6 +219,9 @@ class ThirdPersonControllerManager {
     this.colliders = colliders;
     this._colliderCells = null; // built on first use, see nearColliders()
     this.activeMode = 'car'; // 'person' | 'car' | 'cyclist' | 'helicopter'
+    // Survival: the player's health/armor and respawn point (the taxi spawn).
+    this.stats = { health: 100, armor: 0, maxHealth: 100 };
+    this.spawn = { x: 3.6, z: SPAWN_Z + 12, heading: 0 };
 
     this.keys = {
       forward: false,
@@ -383,6 +386,28 @@ class ThirdPersonControllerManager {
 
   getActiveEntity() {
     return this.entities[this.activeMode];
+  }
+
+  // Survival: damage the player. Armor absorbs the first hits; once health reaches zero the
+  // player respawns at the spawn with fresh health/armor.
+  takeDamage(amount) {
+    if (!Number.isFinite(amount) || amount <= 0) return;
+    const s = this.stats;
+    let remaining = amount;
+    if (s.armor > 0) {
+      const absorbed = Math.min(s.armor, remaining);
+      s.armor -= absorbed;
+      remaining -= absorbed;
+    }
+    s.health -= remaining;
+    if (s.health <= 0) this.respawn();
+  }
+
+  respawn() {
+    this.stats.health = this.stats.maxHealth;
+    this.stats.armor = 0;
+    const spawn = this.spawn;
+    if (spawn) this.teleportActiveTo(spawn.x, spawn.z, spawn.heading);
   }
 
   // Swap the player's car for another BODY_SPECS body without moving it: the rebuilt entity takes
