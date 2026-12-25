@@ -34,7 +34,7 @@ function keyboardHarness(nyc = {}) {
       'three/webgpu': {},
       './city-config.js': config,
       './tsl-materials.js': {},
-      './cars.js': {},
+      './cars.js': { BODY_SPECS: { taxi: { name: 'taxi' }, sedan: { name: 'sedan' } } },
       './helicopter.js': {},
       './pedestrians.js': {},
       './vehicle-lights.js': {},
@@ -48,6 +48,7 @@ function keyboardHarness(nyc = {}) {
   controller.bindKeyboard();
   return {
     controller,
+    ThirdPersonControllerManager,
     window,
     document,
     key(type, code, tagName = 'BODY') {
@@ -829,4 +830,54 @@ test('cyclist braking stops briskly, pauses at zero before reversing, and suppor
   blocked.controller.keys.forward = true;
   for (let i = 0; i < 120; i++) blocked.controller.updateCyclist(1 / 60);
   assert.ok(blocked.cyclist.speed < 0.05, `wall-blocked cyclist clamps phantom speed (got ${blocked.cyclist.speed})`);
+});
+
+test('setVehicle rebuilds the player car in place and keeps the driving state', () => {
+  const { controller } = keyboardHarness();
+  const vec = (x, y, z) => ({ x, y, z, copy(other) { this.x = other.x; this.y = other.y; this.z = other.z; } });
+  const removed = [];
+  const disposed = [];
+  let built = 0;
+  const makeCar = (kind) => ({
+    kind,
+    position: vec(3.6, 0, 12),
+    heading: 0.5,
+    prevX: 3.6,
+    prevZ: 12,
+    speed: 10,
+    vx: 0,
+    vz: 9,
+    angularVel: 0.2,
+    pitchVel: 0,
+    rollVel: 0,
+    heaveY: 0,
+    heaveVel: 0,
+    steerAngle: 0.1,
+    wheelSpin: 2,
+    lastCollisionSpark: null,
+    mesh: { position: vec(0, 0, 0), rotation: { y: 0 }, visible: true },
+    chassisPivot: { rotation: { x: 0, y: 0, z: 0, copy() {} }, position: { x: 0, y: 0, z: 0, copy() {} } },
+    disposeResources() { disposed.push(kind); }
+  });
+  controller.scene = { remove: (mesh) => removed.push(mesh) };
+  controller.entities = { car: makeCar('taxi') };
+  controller.createCarEntity = (kind) => { built++; return makeCar(kind); };
+
+  assert.equal(controller.setVehicle('sedan'), true, 'a different body is accepted');
+  const car = controller.entities.car;
+  assert.equal(car.kind, 'sedan', 'the car entity now reports the chosen body');
+  assert.equal(built, 1, 'the replacement body was built once');
+  assert.equal(removed.length, 1, 'the old mesh left the scene');
+  assert.deepEqual(disposed, ['taxi'], 'the old body released only its own resources');
+  assert.deepEqual({ x: car.position.x, y: car.position.y, z: car.position.z }, { x: 3.6, y: 0, z: 12 }, 'position is carried over');
+  assert.equal(car.heading, 0.5, 'heading is carried over');
+  assert.equal(car.speed, 10, 'speed is carried over');
+  assert.equal(car.steerAngle, 0.1, 'steering is carried over');
+  assert.equal(car.mesh.rotation.y, 0.5, 'the mesh faces the carried-over heading');
+  assert.equal(car.mesh.position.z, 12, 'the mesh sits at the carried-over position');
+
+  assert.equal(controller.setVehicle('sedan'), false, 'the current body is not rebuilt');
+  assert.equal(built, 1, 'no rebuild happened for the same kind');
+  assert.equal(controller.setVehicle('minivan'), false, 'an unknown body is rejected');
+  assert.equal(built, 1, 'an unknown body never reaches the builder');
 });

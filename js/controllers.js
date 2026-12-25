@@ -49,6 +49,25 @@ const BICYCLE_DRIVE = {
   rolling: 0.1, drag: 0.004, coast: 0.45, brake: 10.5
 };
 
+// Player car picker: the drivable BODY_SPECS bodies with their factory paint and HUD names.
+// The taxi keeps its medallion yellow; the private cars get plausible NYC street colours.
+const VEHICLE_PAINT = {
+  sedan: 0x274156,
+  suv: 0x14171b,
+  taxi: 0xffbe14,
+  pickup: 0x7a2e22,
+  van: 0xd9dee4,
+  minivan: 0x2e6b52
+};
+const VEHICLE_LABEL = {
+  sedan: 'City Sedan',
+  suv: 'Street SUV',
+  taxi: 'NYC Yellow Taxi',
+  pickup: 'Pickup Truck',
+  van: 'Delivery Van',
+  minivan: 'Family Minivan'
+};
+
 function driveSpeed(speed, throttle, dt, drive) {
   // Turning can project tiny sideways motion back into speed after braking to zero.
   // Treat a crawl as stopped when changing direction, so this cannot hold the brakes forever.
@@ -366,6 +385,33 @@ class ThirdPersonControllerManager {
     return this.entities[this.activeMode];
   }
 
+  // Swap the player's car for another BODY_SPECS body without moving it: the rebuilt entity takes
+  // over position, heading and driving state so the camera, HUD and save/restore keep working, the
+  // old mesh leaves the scene and its per-entity resources are disposed (the shared cached body &
+  // wheel materials in cars.js survive — traffic and any later swap still use them).
+  setVehicle(kind) {
+    const prev = this.entities.car;
+    if (!prev || !BODY_SPECS[kind] || prev.kind === kind) return false;
+    const next = this.createCarEntity(kind);
+    next.position.copy(prev.position);
+    next.heading = prev.heading;
+    next.prevX = prev.prevX;
+    next.prevZ = prev.prevZ;
+    for (const field of ['speed', 'vx', 'vz', 'angularVel', 'pitchVel', 'rollVel', 'heaveY', 'heaveVel', 'steerAngle', 'wheelSpin']) {
+      next[field] = Number.isFinite(prev[field]) ? prev[field] : 0;
+    }
+    next.lastCollisionSpark = prev.lastCollisionSpark ?? null;
+    next.mesh.position.copy(prev.position);
+    next.mesh.rotation.y = prev.heading;
+    next.mesh.visible = prev.mesh.visible;
+    next.chassisPivot.rotation.copy(prev.chassisPivot.rotation);
+    next.chassisPivot.position.copy(prev.chassisPivot.position);
+    this.scene.remove(prev.mesh);
+    if (prev.disposeResources) prev.disposeResources();
+    this.entities.car = next;
+    return true;
+  }
+
   teleportActiveTo(x, z, heading = Math.PI, savedAltitude = null) {
     const ent = this.getActiveEntity();
     this.resetInput();
@@ -528,47 +574,65 @@ class ThirdPersonControllerManager {
   }
 
   // =========================================================================
-  // 2. CAR (3D LOFTED SCULPTED NYC MEDALLION YELLOW TAXI SEDAN)
+  // 2. CAR (3D LOFTED SCULPTED BODY — any BODY_SPECS body, taxi by default)
   // =========================================================================
-  createCarEntity() {
+  createCarEntity(kind = 'taxi') {
+    const spec = BODY_SPECS[kind] ?? BODY_SPECS.taxi;
     const root = new THREE.Group();
-    root.name = 'PlayerTaxiCar';
+    root.name = 'PlayerCar';
 
     const chassisPivot = new THREE.Group();
     root.add(chassisPivot);
 
-    const spec = BODY_SPECS.taxi;
-    const taxiLoftMat = createLoftedCarMaterial(spec, 0xffbe14);
+    const taxiLoftMat = createLoftedCarMaterial(spec, VEHICLE_PAINT[spec.name] ?? 0xffbe14);
 
-    // 1. 3D Lofted Taxi Body + Curved Windscreens + Crowned Roof + Side Mirrors + Roof Sign
+    // Per-entity GPU resources, released if the player swaps cars. The lofted body & wheel
+    // materials come from the shared caches in cars.js (traffic uses them too) and must survive.
+    const freshGeos = [];
+    const freshMats = [];
+    const freshTexs = [];
+
+    // 1. 3D Lofted Body + Curved Windscreens + Crowned Roof + Side Mirrors (+ Roof Sign on the taxi)
     const carBodyGeo = buildCarGeometry(spec, false);
+    freshGeos.push(carBodyGeo);
     const carBodyMesh = new THREE.Mesh(carBodyGeo, taxiLoftMat);
     carBodyMesh.castShadow = true;
     carBodyMesh.receiveShadow = true;
     chassisPivot.add(carBodyMesh);
 
-    // 2. Authentic NYC Taxi Side Door T&LC Medallion & Fare Tariff Emblem Decals, hugging the curved front doors
-    const doorDecalTex = createTaxiDoorDecalTexture();
-    const doorDecalMat = new THREE.MeshStandardNodeMaterial({
-      map: doorDecalTex,
-      roughness: 0.24,
-      metalness: 0.34,
-      polygonOffset: true,
-      polygonOffsetFactor: -2,
-      polygonOffsetUnits: -2
-    });
-    const doorMid = (spec.doors[0] + spec.doors[1]) / 2;
-    for (const side of [-1, 1]) {
-      const decal = new THREE.Mesh(buildCarSidePatch(spec, side, doorMid - 0.36, doorMid + 0.36, 0.53, 0.81, 0.003), doorDecalMat);
-      chassisPivot.add(decal);
+    // 2. Authentic NYC Taxi Side Door T&LC Medallion & Fare Tariff Emblem Decals, hugging the curved
+    //    front doors — only the medallion cab wears them; private cars keep plain door panels.
+    if (spec.name === 'taxi') {
+      const doorDecalTex = createTaxiDoorDecalTexture();
+      freshTexs.push(doorDecalTex);
+      const doorDecalMat = new THREE.MeshStandardNodeMaterial({
+        map: doorDecalTex,
+        roughness: 0.24,
+        metalness: 0.34,
+        polygonOffset: true,
+        polygonOffsetFactor: -2,
+        polygonOffsetUnits: -2
+      });
+      freshMats.push(doorDecalMat);
+      const doorMid = (spec.doors[0] + spec.doors[1]) / 2;
+      for (const side of [-1, 1]) {
+        const decalGeo = buildCarSidePatch(spec, side, doorMid - 0.36, doorMid + 0.36, 0.53, 0.81, 0.003);
+        freshGeos.push(decalGeo);
+        const decal = new THREE.Mesh(decalGeo, doorDecalMat);
+        chassisPivot.add(decal);
+      }
     }
 
     // 3. High-Detail NY Empire Gold License Plates on the raked bumpers, tilted to follow the fascias
     const nyPlateTex = createNYLicensePlateTexture();
+    freshTexs.push(nyPlateTex);
     const nyPlateMat = new THREE.MeshStandardNodeMaterial({ map: nyPlateTex, roughness: 0.28 });
+    freshMats.push(nyPlateMat);
     for (const front of [true, false]) {
       const y = spec.plates[front ? 0 : 1];
-      const plate = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.14, 0.008), nyPlateMat);
+      const plateGeo = new THREE.BoxGeometry(0.32, 0.14, 0.008);
+      freshGeos.push(plateGeo);
+      const plate = new THREE.Mesh(plateGeo, nyPlateMat);
       plate.position.set(0, y, carTipZ(spec, y, front) + (front ? 0.003 : -0.003));
       plate.rotation.x = Math.atan((carTipZ(spec, y + 0.07, front) - carTipZ(spec, y - 0.07, front)) / 0.14);
       chassisPivot.add(plate);
@@ -580,6 +644,7 @@ class ThirdPersonControllerManager {
     // 4. Steerable & Spinning 3D LatheGeometry Tyres + Recessed 5-Spoke Alloy Wheels
     const leftWheelGeo = buildSteerableWheelGeo(spec, -1);
     const rightWheelGeo = buildSteerableWheelGeo(spec, 1);
+    freshGeos.push(leftWheelGeo, rightWheelGeo);
     const taxiWheelMat = createCarWheelMaterial({ wheelRadius: spec.wheelRadius });
 
     const wheels = [];
@@ -600,10 +665,16 @@ class ThirdPersonControllerManager {
       wheels.push({ steerPivot, tire, isFront: wc.isFront });
     }
 
-    // 5. Ground contact shadow and paired headlight spotlights
-    const carShadowGeo = new THREE.PlaneGeometry(2.22, 5.05);
+    // 5. Ground contact shadow (sized to this body's footprint) and paired headlight spotlights
+    // The taxi keeps its original contact-shadow footprint; the other bodies get one sized to them.
+    const bodyLen = spec.zFront - spec.zRear + 0.5;
+    const bodyWid = Math.max(...spec.halfWidth.map(([, w]) => w)) * 2 + 0.35;
+    const carShadowGeo = new THREE.PlaneGeometry(spec.name === 'taxi' ? 2.22 : bodyWid, spec.name === 'taxi' ? 5.05 : bodyLen);
     carShadowGeo.rotateX(-Math.PI * 0.5);
-    const carShadow = new THREE.Mesh(carShadowGeo, createContactShadowMaterial());
+    freshGeos.push(carShadowGeo);
+    const carShadowMat = createContactShadowMaterial();
+    freshMats.push(carShadowMat);
+    const carShadow = new THREE.Mesh(carShadowGeo, carShadowMat);
     carShadow.position.set(0, 0.02, 0.0);
     carShadow.renderOrder = 998;
     root.add(carShadow);
@@ -620,12 +691,19 @@ class ThirdPersonControllerManager {
 
     return {
       type: 'car',
-      label: 'NYC Yellow Taxi',
+      kind: spec.name,
+      label: VEHICLE_LABEL[spec.name] ?? 'NYC Yellow Taxi',
       mesh: root,
       chassisPivot,
       carState,
       headLights,
       wheels,
+      // Release only this entity's own GPU resources; the shared cached body & wheel materials stay.
+      disposeResources() {
+        for (const geo of freshGeos) geo.dispose();
+        for (const tex of freshTexs) tex.dispose();
+        for (const mat of freshMats) mat.dispose();
+      },
       position: new THREE.Vector3(3.6, 0.0, SPAWN_Z + 12),
       prevX: 3.6,
       prevZ: SPAWN_Z + 12,

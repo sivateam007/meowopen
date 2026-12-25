@@ -173,6 +173,7 @@ async function initApp() {
   try {
     const saved = JSON.parse(localStorage.getItem('nyc-player-state'));
     if (saved?.version === 1) {
+      controllerManager.setVehicle(saved.vehicle);
       const mode = Object.hasOwn(controllerManager.entities, saved.activeMode) ? saved.activeMode : 'car';
       controllerManager.setMode(mode);
       const p = saved.entities?.[mode];
@@ -187,7 +188,7 @@ async function initApp() {
       const entities = Object.fromEntries(Object.entries(controllerManager.entities).map(([mode, entity]) => [mode, {
         x: entity.position.x, y: entity.position.y, z: entity.position.z, heading: entity.heading
       }]));
-      localStorage.setItem('nyc-player-state', JSON.stringify({ version: 1, activeMode: controllerManager.activeMode, entities }));
+      localStorage.setItem('nyc-player-state', JSON.stringify({ version: 1, activeMode: controllerManager.activeMode, vehicle: controllerManager.entities.car?.kind ?? 'taxi', entities }));
     } catch { /* Storage may be disabled or full. */ }
   }
 
@@ -352,7 +353,7 @@ async function initApp() {
   // Keyboard guide for each mode: [keys, action]
   const controlHints = {
     person: [[['W', 'S'], 'Walk / Run'], [['A', 'D'], 'Turn'], [['Space'], 'Jump'], [['Drag'], 'Orbit']],
-    car: [[['W', 'S'], 'Drive / Reverse'], [['A', 'D'], 'Steer'], [['B'], 'Horn'], [['Drag'], 'Orbit']],
+    car: [[['W', 'S'], 'Drive / Reverse'], [['A', 'D'], 'Steer'], [['B'], 'Horn'], [['G'], 'Change Car'], [['Drag'], 'Orbit']],
     cyclist: [[['W', 'S'], 'Pedal / Brake'], [['Space'], 'Brake'], [['A', 'D'], 'Lean & Turn'], [['Drag'], 'Orbit']],
     helicopter: [[['W', 'S'], 'Pitch'], [['A', 'D'], 'Yaw'], [['Space', 'E'], 'Ascend'], [['Q', 'C'], 'Descend']]
   };
@@ -594,6 +595,25 @@ async function initApp() {
   const openMapBtn = document.getElementById('btn-open-map');
   if (openMapBtn) openMapBtn.addEventListener('click', () => mapSystem.toggleFullMap(true));
 
+  // Vehicle picker: rebuild the player's car as the chosen BODY_SPECS body, keep the HUD label and
+  // the highlighted entry in step, and persist the choice with the rest of the player state.
+  const vehicleButtons = document.querySelectorAll('[data-vehicle]');
+  function syncVehicleButtons() {
+    const kind = controllerManager.entities.car?.kind;
+    vehicleButtons.forEach((btn) => btn.classList.toggle('active', btn.getAttribute('data-vehicle') === kind));
+  }
+  vehicleButtons.forEach((btn) => {
+    btn.addEventListener('click', () => {
+      if (controllerManager.setVehicle(btn.getAttribute('data-vehicle'))) {
+        if (controllerManager.activeMode === 'car' && elMode) elMode.textContent = controllerManager.getActiveEntity().label;
+        syncVehicleButtons();
+        savePlayerState();
+      }
+      closePopovers();
+    });
+  });
+  syncVehicleButtons();
+
   if (hudToggleBtn) {
     hudToggleBtn.addEventListener('click', () => {
       document.body.classList.toggle('hud-minimized');
@@ -650,6 +670,9 @@ async function initApp() {
         break;
       case 'KeyB':
         if (!e.repeat && !e.metaKey && !e.ctrlKey && !e.altKey && !mapSystem.isFullMapOpen) audioSystem.honk(controllerManager.getActiveEntity());
+        break;
+      case 'KeyG':
+        if (!e.repeat && !e.metaKey && !e.ctrlKey && !e.altKey && !mapSystem.isFullMapOpen) document.getElementById('btn-vehicle')?.click();
         break;
     }
   });
