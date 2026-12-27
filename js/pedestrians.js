@@ -2610,7 +2610,7 @@ class PersonRig {
    * Riding a bicycle: `root` (Object3D) is the bike frame (pose in its parent's space, e.g. the scene), `crank` the
    * pedal crank angle. Seat, bars and bottom bracket in the frame's space (metres, +Z forward).
    */
-  ride(root, crank, { seat, bars, gripHalf = 0.22, bracket, crankLength = 0.17 }) {
+  ride(root, crank, { seat, bars, gripHalf = 0.22, bracket, crankLength = 0.17, motor = false, footpeg }) {
     const s = this.s;
     this.gait = 0;
     this.run = 0;
@@ -2619,10 +2619,10 @@ class PersonRig {
     const toWorld = (local) => local.applyQuaternion(_qRoot).add(_rootPos);
 
     // Pelvis on the saddle, leaning forward; chest further forward, head up looking ahead
-    qX(_qPelvis, 0.42).premultiply(_qRoot);
+    qX(_qPelvis, motor ? 0.30 : 0.42).premultiply(_qRoot);
     toWorld(_pelvis.set(0, seat.y + 0.055 * s, seat.z + 0.03));
     this.writeBone(BONE.PELVIS, _qPelvis, _pelvis);
-    _qChest.copy(_qPelvis).multiply(qX(_q, 0.2));
+    _qChest.copy(_qPelvis).multiply(qX(_q, motor ? 0.13 : 0.2));
     this.writeBone(BONE.CHEST, _qChest, this.jointFrom(BONE.PELVIS, BONE.CHEST, _qPelvis, _pelvis, _chest));
     _qa.copy(_qRoot).multiply(qX(_q, -0.12));
     this.jointFrom(BONE.CHEST, BONE.HEAD, _qChest, _chest, _v);
@@ -2641,13 +2641,17 @@ class PersonRig {
       _pole.set(side * 0.6, -1, -0.4).applyQuaternion(_qRoot);
       this.limb(LIMB.upperArm[i], LIMB.forearm[i], _shoulder, _target, UPPER_ARM * s, (FOREARM + 0.07) * s, _pole, _fwd, side * ARM_BIND_ABDUCTION);
 
-      // pedals go round bottom, back, top, front as `crank` grows (pedalling forwards)
+      // A motorbike rider keeps both boots on the footpegs; a bicycle rider's feet follow the pedals.
       const a = crank + (i === 0 ? 0 : Math.PI);
-      const footPitch = 0.16 + 0.16 * Math.cos(a) - 0.1 * Math.sin(a);
+      const footPitch = motor ? -0.06 : 0.16 + 0.16 * Math.cos(a) - 0.1 * Math.sin(a);
       qX(_q2, footPitch);
-      // ball of the foot on the pedal: ankle = pedal - R * (ball offset from the ankle)
+      // ball of the foot on the peg/pedal: ankle = contact point - R * (ball offset from the ankle)
       _v2.set(0, TOE_JOINT.y * s - 0.012, TOE_JOINT.z * s * 0.85).applyQuaternion(_q2);
-      _target.set(side * 0.1, bracket.y - Math.cos(a) * crankLength, bracket.z - Math.sin(a) * crankLength).sub(_v2);
+      if (motor) {
+        _target.set(side * 0.23, footpeg.y, footpeg.z).sub(_v2);
+      } else {
+        _target.set(side * 0.1, bracket.y - Math.cos(a) * crankLength, bracket.z - Math.sin(a) * crankLength).sub(_v2);
+      }
       toWorld(_target);
       this.jointFrom(BONE.PELVIS, LIMB.thigh[i], _qPelvis, _pelvis, _hip);
       const ankle = this.solveLeg(i, _hip, _target, this.yaw);

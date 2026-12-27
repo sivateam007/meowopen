@@ -1,42 +1,70 @@
-// Mission system: the city's active missions. Each mission is a set of stop points the player
-// reaches (a mission completes when every stop is visited), a race between two points with a
-// time limit, a point-to-point delivery, or a plain survival duration. Progress is evaluated
-// every frame from the active player's position; the HUD and toasts are driven by the
-// onEvent callbacks.
+// Mission system: ordered pickup/delivery routes, timed races and a repeatable campaign.
+// Progress is evaluated every frame from the active player's position; the HUD, map and toasts
+// are driven by the onEvent callbacks. Complete the campaign to advance to the next level.
 
 import { TELEPORT_LOCATIONS } from './city-config.js';
 
 // A stop counts once the player is this close to its point (generous: teleports/collisions can nudge a few metres).
 const STOP_RADIUS = 20;
 
+const MODE_LABELS = { person: 'Walk', car: 'Car', cyclist: 'Moto', helicopter: 'Helicopter' };
+
 const point = (key) => {
   const p = TELEPORT_LOCATIONS[key];
+  if (!p) return null;
   return { x: p.x, z: p.z, heading: p.heading };
 };
+
+// Street-level pizza counters around Manhattan. The customer destinations come from the same
+// teleport network, so every pickup and drop-off is on a clear, reachable street corner.
+export const PIZZA_CORNERS = [
+  { key: 'flatiron', name: 'Flatiron Pizza Corner' },
+  { key: 'timessq', name: 'Theater District Pizza Corner' },
+  { key: 'bryant', name: 'Bryant Park Pizza Corner' },
+  { key: 'owtc', name: 'Downtown Pizza Corner' }
+];
+
+const DESTINATION_NAMES = {
+  empire: 'Empire State Building',
+  timessq: 'Times Square',
+  bryant: 'Bryant Park',
+  grandcentral: 'Grand Central Terminal',
+  henge: 'Manhattanhenge',
+  flatiron: 'Flatiron Building',
+  centralpark: 'Central Park',
+  chrysler: 'Chrysler Building',
+  owtc: 'One World Trade Center'
+};
+
+const DELIVERY_SPOTS = ['empire', 'timessq', 'bryant', 'grandcentral', 'owtc', 'flatiron'];
 
 export const MISSIONS = [
   {
     id: 'pizza-delivery',
     name: 'Pizza Delivery',
-    type: 'waypoints',
+    type: 'delivery',
     requiresMode: null,
-    stops: ['empire', 'timessq', 'centralpark'],
-    reward: 500
+    deliveries: 3,
+    reward: 500,
+    description: 'Pick up three hot pies at a Pizza Corner, then drop them off around Manhattan.'
   },
   {
     id: 'taxi-fares',
     name: 'Taxi Fares',
     type: 'waypoints',
     requiresMode: 'car',
+    vehicle: 'taxi',
     stops: ['bryant', 'grandcentral', 'henge'],
-    reward: 800
+    reward: 800,
+    description: 'Drive your cab between the three fare stops.'
   },
   {
     id: 'package-delivery',
     name: 'Package Delivery',
     type: 'point2point',
     stops: ['empire', 'bryant'],
-    reward: 600
+    reward: 600,
+    description: 'Collect the package and take it to Bryant Park.'
   },
   {
     id: 'street-race',
@@ -46,48 +74,128 @@ export const MISSIONS = [
     finish: 'bryant',
     duration: 90,
     requiresMode: 'car',
-    reward: 1000
+    reward: 1000,
+    description: 'Reach Bryant Park in under 90 seconds.'
   },
   {
     id: 'sightseeing-tour',
     name: 'Sightseeing Tour',
     type: 'waypoints',
     stops: ['empire', 'timessq', 'chrysler', 'grandcentral'],
-    reward: 700
+    reward: 700,
+    description: 'Show a visitor the classic Midtown skyline.'
+  },
+  {
+    id: 'bike-courier',
+    name: 'Moto Courier',
+    type: 'waypoints',
+    requiresMode: 'cyclist',
+    stops: ['flatiron', 'bryant', 'timessq'],
+    reward: 650,
+    description: 'Thread the city lanes on the motorbike for three fast pickups.'
   },
   {
     id: 'survival',
     name: 'Survival',
     type: 'duration',
     duration: 90,
-    reward: 400
+    reward: 400,
+    description: 'Keep moving and survive the city for 90 seconds.'
+  },
+  {
+    id: 'sky-tour',
+    name: 'Sky Tour',
+    type: 'waypoints',
+    requiresMode: 'helicopter',
+    stops: ['centralpark', 'chrysler', 'owtc'],
+    reward: 1200,
+    description: 'Photograph the city from above, then land at the next three landmarks.'
   }
 ];
 
 const dist = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
 
+const stopLabel = (kind, name) => {
+  if (kind === 'pickup') return `Pick up at ${name}`;
+  if (kind === 'dropoff') return `Deliver to ${name}`;
+  if (kind === 'finish') return 'Reach the finish line';
+  return `Reach ${name}`;
+};
+
+// Materialise the ordered stops for a mission. Pizza pickup rotates through the four corners
+// with the campaign level, and the customer list rotates as well so levels feel different.
+export function buildMissionRoute(mission, level = 1) {
+  if (!mission) return [];
+  if (mission.type === 'delivery') {
+    const corner = PIZZA_CORNERS[(Math.max(1, level) - 1) % PIZZA_CORNERS.length];
+    const shifted = DELIVERY_SPOTS.filter((key) => key !== corner.key)
+      .slice((Math.max(0, level - 1)) % DELIVERY_SPOTS.length)
+      .concat(DELIVERY_SPOTS);
+    const route = [{
+      key: corner.key,
+      name: corner.name,
+      kind: 'pickup',
+      label: stopLabel('pickup', corner.name)
+    }];
+    const count = Math.max(1, mission.deliveries ?? 3);
+    for (let i = 0; i < count; i++) {
+      const key = shifted[i % shifted.length];
+      if (key === corner.key) continue;
+      const name = DESTINATION_NAMES[key] || key;
+      route.push({ key, name, kind: 'dropoff', label: stopLabel('dropoff', name) });
+    }
+    return route;
+  }
+  if (mission.type === 'waypoints' || mission.type === 'point2point') {
+    return mission.stops.map((key, index) => {
+      const name = DESTINATION_NAMES[key] || key;
+      const kind = mission.type === 'point2point'
+        ? (index === 0 ? 'pickup' : 'dropoff')
+        : 'stop';
+      return { key, name, kind, label: stopLabel(kind, name) };
+    });
+  }
+  if (mission.type === 'race') {
+    const name = DESTINATION_NAMES[mission.finish] || mission.finish;
+    return [{ key: mission.finish, name, kind: 'finish', label: stopLabel('finish', name) }];
+  }
+  return [];
+}
+
 // Pure progress for a mission. `state` is the active player's position ({x, z}) or null when
-// there is none; `ctx` carries { elapsed, startedAt, mode }. `requiresMode` missions cannot
-// count while another mode is active.
+// there is none; `ctx` carries { elapsed, startedAt, mode, visited, level, route }.
+// Ordered routes only count the current target, so stops cannot be visited out of order.
 export function missionProgress(mission, state, ctx = {}) {
   if (mission.requiresMode && ctx.mode !== mission.requiresMode) {
-    return { total: 1, done: 0, complete: false, label: 'Car mode required' };
+    const label = `${MODE_LABELS[mission.requiresMode] || mission.requiresMode} mode required`;
+    return { total: 1, done: 0, complete: false, label };
   }
   switch (mission.type) {
-    case 'waypoints': {
-      const total = mission.stops.length;
-      const done = (ctx.visited ? ctx.visited.size : 0);
-      return { total, done, complete: done >= total, label: `${done}/${total}` };
+    case 'delivery': {
+      const route = ctx.route || buildMissionRoute(mission, ctx.level || 1);
+      const done = Math.min(ctx.visited ? ctx.visited.size : 0, route.length);
+      const target = route[done];
+      return {
+        total: route.length,
+        done,
+        complete: done >= route.length,
+        label: target ? target.label : `${done}/${route.length}`,
+        target: target || null
+      };
     }
+    case 'waypoints':
     case 'point2point': {
-      const total = 2;
-      const done = (ctx.visited ? ctx.visited.size : 0);
+      const total = mission.stops.length;
+      const done = ctx.visited ? ctx.visited.size : 0;
       return { total, done, complete: done >= total, label: `${done}/${total}` };
     }
     case 'race': {
-      if (!state) return { total: 1, done: 0, complete: false, label: 'Reach the finish line' };
-      const done = dist(state, point(mission.finish)) <= STOP_RADIUS ? 1 : 0;
-      return { total: 1, done, complete: done >= 1, label: done ? 'Finished' : 'Reach the finish line' };
+      const finished = state && dist(state, point(mission.finish)) <= STOP_RADIUS;
+      const timedOut = Number.isFinite(mission.duration) && ctx.elapsed != null
+        && ctx.elapsed - (ctx.startedAt ?? 0) > mission.duration;
+      if (finished) return { total: 1, done: 1, complete: true, label: 'Finished' };
+      if (timedOut) return { total: 1, done: 0, complete: false, failed: true, label: 'Time expired' };
+      return { total: 1, done: 0, complete: false, label: 'Reach the finish line' };
     }
     case 'duration': {
       const elapsed = ctx.elapsed ?? 0;
@@ -98,11 +206,14 @@ export function missionProgress(mission, state, ctx = {}) {
   return { total: 0, done: 0, complete: false, label: 'Unknown mission type' };
 }
 
-export function createMissionSystem({ controllerManager, onEvent }) {
+export function createMissionSystem({ controllerManager, onEvent, initialLevel = 1 }) {
   let activeId = null;
+  let activeRoute = [];
   let startedAt = 0;
   let lastSignature = null;
   let visited = new Set();
+  let level = Math.max(1, Number.isFinite(initialLevel) ? Math.floor(initialLevel) : 1);
+  const events = (...args) => onEvent?.(...args);
 
   const mission = (id) => MISSIONS.find((m) => m.id === id);
 
@@ -113,9 +224,14 @@ export function createMissionSystem({ controllerManager, onEvent }) {
   }
 
   function firstPoint(m) {
-    if (m.stops && m.stops.length) return point(m.stops[0]);
+    const route = buildMissionRoute(m, level);
+    if (route.length) return point(route[0].key);
     if (m.start) return point(m.start);
     return null;
+  }
+
+  function routeFor(m) {
+    return buildMissionRoute(m, level);
   }
 
   function start(id, elapsed, options = {}) {
@@ -126,16 +242,22 @@ export function createMissionSystem({ controllerManager, onEvent }) {
       controllerManager.teleportActiveTo(first.x, first.z, first.heading ?? 0);
     }
     activeId = id;
+    activeRoute = routeFor(m);
     startedAt = elapsed ?? 0;
     lastSignature = null;
     visited = new Set();
-    onEvent('missionStart', { mission: m });
+    events('missionStart', { mission: m, level, route: activeRoute, description: m.description });
     return true;
   }
 
   function stop() {
     activeId = null;
+    activeRoute = [];
     lastSignature = null;
+  }
+
+  function rewardFor(m) {
+    return Math.round(m.reward * (1 + 0.12 * (level - 1)));
   }
 
   function update(elapsed) {
@@ -146,37 +268,90 @@ export function createMissionSystem({ controllerManager, onEvent }) {
       return;
     }
     const state = playerState();
-    if (state && m.stops) {
-      for (const key of m.stops) {
-        if (dist(state, point(key)) <= STOP_RADIUS) visited.add(key);
+    const ctx = {
+      elapsed,
+      startedAt,
+      mode: controllerManager?.activeMode,
+      visited,
+      level,
+      route: activeRoute
+    };
+
+    // Ordered delivery routes only count the current stop. Legacy waypoint missions also
+    // advance one stop at a time, which makes the guide route unambiguous. A mode-specific
+    // mission cannot be progressed from the wrong vehicle.
+    const modeReady = !m.requiresMode || controllerManager?.activeMode === m.requiresMode;
+    if (modeReady && state && activeRoute.length && m.type !== 'race') {
+      const target = activeRoute.find((stop) => !visited.has(stop.key));
+      const targetPoint = target ? point(target.key) : null;
+      if (target && targetPoint && dist(state, targetPoint) <= STOP_RADIUS) {
+        visited.add(target.key);
       }
     }
-    const progress = missionProgress(m, state, { elapsed, startedAt, mode: controllerManager?.activeMode, visited });
-    const signature = `${progress.done}/${progress.total}`;
+
+    const progress = missionProgress(m, state, ctx);
+    const signature = `${progress.done}/${progress.total}:${progress.label}:${progress.failed ? 'failed' : ''}`;
     if (signature !== lastSignature) {
       lastSignature = signature;
-      onEvent('missionProgress', { mission: m, ...progress });
+      events('missionProgress', { mission: m, level, ...progress });
+    }
+    if (progress.failed) {
+      const failedId = activeId;
+      events('missionFailed', { mission: m, level, reward: 0 });
+      stop();
+      start(failedId, elapsed);
+      return;
     }
     if (progress.complete) {
-      onEvent('missionComplete', { mission: m, reward: m.reward });
-      const index = MISSIONS.findIndex((x) => x.id === activeId);
-      const next = MISSIONS[index + 1];
+      const completedId = activeId;
+      const completed = mission(completedId);
+      const reward = rewardFor(completed);
+      const index = MISSIONS.findIndex((x) => x.id === completedId);
+      const isLast = index === MISSIONS.length - 1;
+      events('missionComplete', { mission: completed, reward, level });
       stop();
-      if (next) start(next.id, elapsed);
+      if (isLast) {
+        level += 1;
+        events('missionLevelUp', { level });
+        start(MISSIONS[0].id, elapsed);
+      } else {
+        const next = MISSIONS[index + 1];
+        start(next.id, elapsed);
+      }
     }
   }
 
   function getTargetPoint() {
+    if (activeId && activeRoute.length) {
+      const stop = activeRoute.find((item) => !visited.has(item.key));
+      if (!stop) return null;
+      const p = point(stop.key);
+      if (!p) return null;
+      return { ...p, label: stop.label, name: stop.name, kind: stop.kind };
+    }
     const m = activeId ? mission(activeId) : null;
     if (!m) return null;
-    if (m.type === 'waypoints' || m.type === 'point2point') {
-      for (const key of m.stops) {
-        if (!visited.has(key)) return { ...point(key), label: m.name };
-      }
-      return null;
+    if (m.type === 'race') {
+      const p = point(m.finish);
+      return p ? { ...p, label: m.name, kind: 'finish' } : null;
     }
-    if (m.type === 'race') return { ...point(m.finish), label: m.name };
     return null;
+  }
+
+  // The map draws a guide route to every remaining stop, not just the first one.
+  function getRoutePoints() {
+    if (!activeId) return [];
+    const route = activeRoute.length ? activeRoute : [];
+    const remaining = route.filter((stop) => !visited.has(stop.key)).map((stop) => {
+      const p = point(stop.key);
+      return p ? { ...p, label: stop.label, name: stop.name, kind: stop.kind } : null;
+    }).filter(Boolean);
+    if (remaining.length) return remaining;
+    if (mission(activeId)?.type === 'race') {
+      const target = getTargetPoint();
+      return target ? [target] : [];
+    }
+    return [];
   }
 
   return {
@@ -184,8 +359,15 @@ export function createMissionSystem({ controllerManager, onEvent }) {
     stop,
     update,
     getTargetPoint,
+    getRoutePoints,
     get activeMissionId() {
       return activeId;
+    },
+    get campaignLevel() {
+      return level;
+    },
+    get level() {
+      return level;
     }
   };
 }

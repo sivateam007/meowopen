@@ -46,7 +46,12 @@ const server = http.createServer((req, res) => {
       return;
     }
     const ext = path.extname(filePath).toLowerCase();
-    res.writeHead(200, { 'Content-Type': MIME_TYPES[ext] || 'application/octet-stream' });
+    res.writeHead(200, {
+      'Content-Type': MIME_TYPES[ext] || 'application/octet-stream',
+      // Render keeps the old module graph cached after a deploy without this. Force a fresh
+      // fetch of the HTML and its JS/CSS so new bikes and missions show up on the next reload.
+      'Cache-Control': 'no-store, max-age=0'
+    });
     res.end(data);
   });
 });

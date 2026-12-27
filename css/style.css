@@ -369,23 +369,6 @@ body.hud-minimized .toolbar > :not(#btn-toggle-hud) {
   line-height: 1.2;
 }
 
-.repo-link {
-  flex: none;
-  padding: 3px 0;
-  color: var(--text-2);
-  font-size: 11px;
-  line-height: 1;
-  text-decoration: none;
-  white-space: nowrap;
-}
-
-.repo-link:hover,
-.repo-link:focus-visible {
-  color: var(--text);
-  text-decoration: underline;
-  text-underline-offset: 3px;
-}
-
 .brand-subtitle {
   font-size: 11.5px;
   line-height: 1.4;
@@ -640,6 +623,54 @@ body.hud-minimized .icon-show {
   color: var(--text-3);
 }
 
+.mission-quick {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  pointer-events: auto;
+}
+.mission-chip {
+  padding: 5px 10px;
+  border: 1px solid rgba(255, 255, 255, 0.24);
+  border-radius: 8px;
+  background: rgba(18, 19, 20, 0.78);
+  color: var(--text);
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  pointer-events: auto;
+  touch-action: manipulation;
+}
+.mission-chip:hover { background: rgba(255, 255, 255, 0.14); }
+.mission-chip[data-quick-mission="pizza-delivery"] { border-color: rgba(255, 124, 60, 0.55); color: #ffb07f; }
+.mission-chip[data-quick-mission="taxi-fares"] { border-color: rgba(255, 207, 68, 0.55); color: #ffd24a; }
+.mission-open {
+  padding: 5px 10px;
+  border: 1px solid rgba(255, 207, 68, 0.45);
+  border-radius: 8px;
+  background: rgba(18, 19, 20, 0.78);
+  color: #ffd24a;
+  font-size: 10px;
+  font-weight: 750;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  pointer-events: auto;
+  touch-action: manipulation;
+}
+.mission-open:hover,
+.mission-open.is-open { background: rgba(255, 207, 68, 0.18); color: #ffe08d; }
+.mission-popover { width: min(340px, calc(100vw - 16px)); }
+.mission-item {
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  padding-top: 9px;
+  padding-bottom: 9px;
+}
+.mission-item .pop-name { font-weight: 650; }
+.mission-item .pop-sub { white-space: normal; line-height: 1.35; }
+.mission-item.active .pop-sub { color: rgba(0, 0, 0, 0.65); }
+
 /* ------------------------------------------------------------------------------------------------------------------
    Bottom left: NYC street-name signs over the GPS radar
    ------------------------------------------------------------------------------------------------------------------ */
@@ -810,6 +841,24 @@ body.hud-minimized .icon-show {
   gap: 2px;
   padding: 5px;
 }
+
+.vehicle-action {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  height: 38px;
+  padding: 0 13px;
+  border-radius: 11px;
+  color: var(--text);
+  font-size: 12.5px;
+  font-weight: 650;
+  white-space: nowrap;
+  pointer-events: auto;
+  touch-action: manipulation;
+}
+.vehicle-action:hover { background: rgba(255, 255, 255, 0.12); }
+.vehicle-action .icon { width: 18px; height: 18px; color: #ffd24a; }
+.vehicle-action kbd { margin-left: 2px; }
 
 /* The taxi-yellow pill glides to the selected mode (positioned by main.js) */
 .mode-indicator {
@@ -1296,7 +1345,6 @@ body[data-mode='helicopter'] .gauge-alt {
   .brand-heading h1,
   .brand-subtitle { display: none; }
   .brand { height: 44px; padding: 0 12px; }
-  .repo-link { display: flex; align-items: center; gap: 4px; min-height: 44px; font-size: 12px; }
   .radar { width: 220px; height: 148px; }
   .cluster { width: 220px; }
   #hud-speed { font-size: 34px; }
@@ -1309,7 +1357,6 @@ body[data-mode='helicopter'] .gauge-alt {
 @media (max-width: 620px) {
   .time-btn.active .seg-label { display: none; }
   .time-btn.active { padding: 0 9px; gap: 0; }
-  .radar { display: none; }
   .hud-bottom-right { bottom: calc(var(--edge) + 64px); }
   .gauge { display: none; }
   .camera-switch { border-top: 0; }
@@ -1433,6 +1480,22 @@ body.touch-enabled .cluster { width: 230px; }
 body.touch-enabled .camera-switch { border: 0; }
 body.touch-enabled .camera-switch .icon-btn { width: 44px; height: 44px; }
 body.touch-enabled .hud-bottom-left { left: max(var(--edge), env(safe-area-inset-left)); bottom: calc(max(var(--edge), env(safe-area-inset-bottom)) + 254px); max-width: calc(100% - 2 * var(--edge)); }
+/* Touch numbers need the radar too. Keep a compact live minimap above the joystick, and let it
+   stay visible in short landscape screens where the street signs are less important. */
+body.touch-enabled #minimap-card.radar {
+  display: block;
+  width: 156px;
+  height: 112px;
+  border-radius: 14px;
+  box-shadow: var(--shadow);
+}
+body.touch-enabled .hud-bottom-left { gap: 4px; }
+body.touch-enabled .hud-bottom-left .location { max-width: 156px; }
+body.touch-enabled .hud-bottom-left .location-signs,
+body.touch-enabled .hud-bottom-left .location-place { display: none; }
+body.touch-enabled .hud-bottom-left .location-near { font-size: 10px; }
+body.touch-enabled .radar-north { top: 5px; width: 14px; height: 14px; font-size: 7px; }
+body.touch-enabled .radar-key { top: 6px; right: 6px; }
 body.touch-enabled .fullmap-header { top: max(var(--edge), env(safe-area-inset-top)); left: max(var(--edge), env(safe-area-inset-left)); right: max(var(--edge), env(safe-area-inset-right)); }
 body.touch-enabled .map-controls .icon-btn { width: 44px; height: 44px; }
 body.touch-enabled .pop-item { min-height: 44px; }
@@ -1444,7 +1507,8 @@ body.touch-enabled .pop-item { min-height: 44px; }
 }
 
 @media (max-height: 500px) {
-  body.touch-enabled .hud-bottom-left { display: none; }
+  body.touch-enabled .hud-bottom-left { display: flex; top: calc(max(var(--edge), env(safe-area-inset-top)) + 58px); bottom: auto; }
+  body.touch-enabled .hud-bottom-left .location { display: none; }
   body.touch-enabled .hud-bottom-right { top: calc(max(var(--edge), env(safe-area-inset-top)) + 58px); }
   #touch-controls { bottom: max(var(--edge), env(safe-area-inset-bottom)); }
 }

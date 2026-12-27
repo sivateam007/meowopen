@@ -225,3 +225,14 @@ test('mouse hover and zoom buttons remain available without a pan', () => {
   h.zoomOut.dispatch('click');
   assert.equal(h.map.viewZoom, 1);
 });
+
+test('the active mission route owns the guide, with the manual waypoint as fallback', () => {
+  const h = mapHarness();
+  const route = [{ x: 1, z: 2, kind: 'pickup' }, { x: 3, z: 4, kind: 'dropoff' }];
+  h.map.waypoint = { x: 9, z: 8, name: 'manual' };
+  h.map.missionSystem = { getRoutePoints: () => route };
+  assert.equal(h.map.getGuideRoutePoints()[0].kind, 'pickup');
+  assert.equal(h.map.getGuideRoutePoints().length, 2);
+  h.map.missionSystem = { getRoutePoints: () => [] };
+  assert.equal(h.map.getGuideRoutePoints()[0], h.map.waypoint, 'the waypoint is still used when no mission target exists');
+});

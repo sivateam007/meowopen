@@ -67,6 +67,12 @@ const VEHICLE_LABEL = {
   van: 'Delivery Van',
   minivan: 'Family Minivan'
 };
+// The bike mode uses the same road-tested bicycle physics; the frame colour distinguishes
+// the selectable City and Courier bikes without adding another drive controller.
+const BIKE_STYLES = {
+  city: { label: 'NYC Motorbike', color: 0x0078e8 },
+  courier: { label: 'Courier Motorbike', color: 0x1fa76b }
+};
 
 function driveSpeed(speed, throttle, dt, drive) {
   // Turning can project tiny sideways motion back into speed after braking to zero.
@@ -437,6 +443,28 @@ class ThirdPersonControllerManager {
     return true;
   }
 
+  // Swap the selectable bicycle frame while keeping the rider exactly where they were.
+  // The rider and helmet are separate scene objects, so they must be removed with the old frame.
+  setBike(kind = 'city') {
+    const prev = this.entities.cyclist;
+    if (!prev || !BIKE_STYLES[kind] || prev.kind === kind) return false;
+    const next = this.createCyclistEntity(kind);
+    next.position.copy(prev.position);
+    next.heading = prev.heading;
+    next.speed = Number.isFinite(prev.speed) ? prev.speed : 0;
+    next.leanAngle = Number.isFinite(prev.leanAngle) ? prev.leanAngle : 0;
+    next.pedalPhase = Number.isFinite(prev.pedalPhase) ? prev.pedalPhase : 0;
+    next._brakeHold = Number.isFinite(prev._brakeHold) ? prev._brakeHold : 0;
+    next.mesh.position.copy(prev.position);
+    next.mesh.rotation.y = prev.heading;
+    next.mesh.visible = prev.mesh.visible;
+    this.scene.remove(prev.mesh);
+    for (const mesh of prev.riderCrowd.meshes) this.scene.remove(mesh);
+    this.scene.remove(prev.helmet);
+    this.entities.cyclist = next;
+    return true;
+  }
+
   teleportActiveTo(x, z, heading = Math.PI, savedAltitude = null) {
     const ent = this.getActiveEntity();
     this.resetInput();
@@ -753,14 +781,15 @@ class ThirdPersonControllerManager {
   // =========================================================================
   // 3. CYCLIST (3D LOFTED RIDER + ROAD/CITI BICYCLE)
   // =========================================================================
-  createCyclistEntity() {
+  createCyclistEntity(kind = 'city') {
+    const style = BIKE_STYLES[kind] || BIKE_STYLES.city;
     const root = new THREE.Group();
     root.name = 'PlayerCyclist';
 
     const leanPivot = new THREE.Group();
     root.add(leanPivot);
 
-    const frameMat = createCarPaintMaterial(0x0078e8);
+    const frameMat = createCarPaintMaterial(style.color);
     const tireMat = new THREE.MeshStandardNodeMaterial({
       color: 0x181a1e,
       roughness: 0.60
@@ -769,6 +798,11 @@ class ThirdPersonControllerManager {
       color: 0xe0e8f0,
       roughness: 0.16,
       metalness: 0.78
+    });
+    const engineMat = new THREE.MeshStandardNodeMaterial({
+      color: 0x24282e,
+      roughness: 0.42,
+      metalness: 0.58
     });
     const shortsMat = new THREE.MeshStandardNodeMaterial({
       color: 0x1c2028,
@@ -781,19 +815,20 @@ class ThirdPersonControllerManager {
       metalness: 0.25
     });
 
-    const wheelTorusGeo = new THREE.TorusGeometry(0.35, 0.038, 12, 24);
+    // Fat road tyres and thick rims read as a motorbike, not a pedal bicycle.
+    const wheelTorusGeo = new THREE.TorusGeometry(0.34, 0.075, 12, 24);
     wheelTorusGeo.rotateY(Math.PI * 0.5);
-    const rimTorusGeo = new THREE.TorusGeometry(0.31, 0.018, 8, 24);
+    const rimTorusGeo = new THREE.TorusGeometry(0.29, 0.025, 8, 24);
     rimTorusGeo.rotateY(Math.PI * 0.5);
 
     const frontWheel = new THREE.Mesh(wheelTorusGeo, tireMat);
     frontWheel.add(new THREE.Mesh(rimTorusGeo, chromeMat));
-    frontWheel.position.set(0, 0.38, 0.58);
+    frontWheel.position.set(0, 0.38, 0.62);
     leanPivot.add(frontWheel);
 
     const rearWheel = new THREE.Mesh(wheelTorusGeo, tireMat);
     rearWheel.add(new THREE.Mesh(rimTorusGeo, chromeMat));
-    rearWheel.position.set(0, 0.38, -0.58);
+    rearWheel.position.set(0, 0.38, -0.62);
     leanPivot.add(rearWheel);
 
     // Rear red LED safety strobe on seatpost
@@ -804,7 +839,34 @@ class ThirdPersonControllerManager {
     tailLed.position.set(0, 0.86, -0.32);
     leanPivot.add(tailLed);
 
-    const topTube = new THREE.Mesh(new THREE.CylinderGeometry(0.022, 0.022, 0.72, 10), frameMat);
+    // Fuel tank and engine block replace the old thin pedal-bike frame triangle.
+    const tank = new THREE.Mesh(new THREE.CapsuleGeometry(0.17, 0.42, 8, 12), frameMat);
+    tank.rotation.x = Math.PI * 0.5;
+    tank.scale.set(1.0, 1.0, 0.72);
+    tank.position.set(0, 0.86, 0.12);
+    leanPivot.add(tank);
+
+    const engine = new THREE.Mesh(new THREE.BoxGeometry(0.30, 0.32, 0.42), engineMat);
+    engine.position.set(0, 0.52, 0.0);
+    leanPivot.add(engine);
+
+    for (const side of [-1, 1]) {
+      const exhaust = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.055, 0.68, 10), chromeMat);
+      exhaust.rotation.x = Math.PI * 0.5;
+      exhaust.position.set(side * 0.20, 0.40, -0.30);
+      leanPivot.add(exhaust);
+      const peg = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.02, 0.19, 8), engineMat);
+      peg.rotation.z = Math.PI * 0.5;
+      peg.position.set(side * 0.23, 0.34, -0.02);
+      leanPivot.add(peg);
+    }
+
+    const headlamp = new THREE.Mesh(new THREE.SphereGeometry(0.115, 12, 10), chromeMat);
+    headlamp.scale.set(1.0, 0.88, 0.45);
+    headlamp.position.set(0, 0.92, 0.57);
+    leanPivot.add(headlamp);
+
+    const topTube = new THREE.Mesh(new THREE.CylinderGeometry(0.032, 0.032, 0.70, 10), frameMat);
     topTube.rotation.x = Math.PI * 0.46;
     topTube.position.set(0, 0.78, 0.04);
     leanPivot.add(topTube);
@@ -835,13 +897,15 @@ class ThirdPersonControllerManager {
     handlebar.position.set(0, 0.98, 0.40);
     leanPivot.add(handlebar);
 
-    // Pedal cranks at the bottom bracket (they turn with the pedal phase, the pedals stay level)
+    // Keep the pedal-crank objects for the shared bike entity API, but hide them on the motorbike.
     const bikeFrame = {
-      seat: new THREE.Vector3(0, 0.98, -0.28),
+      seat: new THREE.Vector3(0, 1.0, -0.26),
       bars: new THREE.Vector3(0, 0.98, 0.4),
       gripHalf: 0.22,
       bracket: new THREE.Vector3(0, 0.34, -0.145),
-      crankLength: 0.17
+      crankLength: 0.17,
+      motor: true,
+      footpeg: new THREE.Vector3(0, 0.32, 0.0)
     };
     const crankPivot = new THREE.Group();
     crankPivot.position.copy(bikeFrame.bracket);
@@ -859,6 +923,7 @@ class ThirdPersonControllerManager {
       crankPivot.add(arm);
       pedals.push(pedal);
     }
+    crankPivot.visible = false;
     leanPivot.add(crankPivot);
 
     // Skinned rider (see pedestrians.js), posed every frame with its hands on the grips and feet on the pedals; the
@@ -886,7 +951,8 @@ class ThirdPersonControllerManager {
 
     return {
       type: 'cyclist',
-      label: 'NYC Bike Lane Cyclist',
+      kind,
+      label: style.label,
       mesh: root,
       leanPivot,
       frontWheel,

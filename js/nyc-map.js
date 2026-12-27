@@ -392,7 +392,7 @@ function drawPlayerArrow(ctx, tipY, halfWidth, tailY) {
 }
 
 // GPS route from the player to the waypoint, along the grid (x first, then z): taxi yellow on a dark casing
-function drawRoute(ctx, x0, y0, x1, y1, width) {
+function drawRoute(ctx, x0, y0, x1, y1, width, color = MAP.route) {
   ctx.lineJoin = 'round';
   ctx.lineCap = 'round';
   ctx.beginPath();
@@ -402,18 +402,18 @@ function drawRoute(ctx, x0, y0, x1, y1, width) {
   ctx.strokeStyle = MAP.halo;
   ctx.lineWidth = width + 3;
   ctx.stroke();
-  ctx.strokeStyle = MAP.route;
+  ctx.strokeStyle = color;
   ctx.lineWidth = width;
   ctx.stroke();
 }
 
 // Waypoint: a taxi-yellow target
-function drawWaypoint(ctx, x, y, r) {
+function drawWaypoint(ctx, x, y, r, color = MAP.route) {
   ctx.fillStyle = MAP.halo;
   ctx.beginPath();
   ctx.arc(x, y, r + 2, 0, Math.PI * 2);
   ctx.fill();
-  ctx.fillStyle = MAP.route;
+  ctx.fillStyle = color;
   ctx.beginPath();
   ctx.arc(x, y, r, 0, Math.PI * 2);
   ctx.fill();
@@ -421,6 +421,15 @@ function drawWaypoint(ctx, x, y, r) {
   ctx.beginPath();
   ctx.arc(x, y, r * 0.38, 0, Math.PI * 2);
   ctx.fill();
+}
+
+// Keep a target marker inside the radar when its stop is beyond the visible radius.
+function clampMarker(x, y, w, h, pad) {
+  return {
+    x: Math.max(pad, Math.min(w - pad, x)),
+    y: Math.max(pad, Math.min(h - pad, y)),
+    clamped: x < pad || x > w - pad || y < pad || y > h - pad
+  };
 }
 
 const overlaps = (boxes, b) => boxes.some((o) => b[0] < o[2] && b[2] > o[0] && b[1] < o[3] && b[3] > o[1]);
@@ -947,6 +956,14 @@ class NYCMapSystem {
   // =========================================================================
   // 1. LIVE MINIMAP (BOTTOM-LEFT HUD)
   // =========================================================================
+  // The active mission owns the guide route. A manual map waypoint remains the fallback
+  // when the mission has no physical target (for example the survival timer).
+  getGuideRoutePoints() {
+    const missionRoute = this.missionSystem?.getRoutePoints?.();
+    if (missionRoute && missionRoute.length) return missionRoute;
+    return this.waypoint ? [this.waypoint] : [];
+  }
+
   renderMinimap() {
     if (!this.miniCtx || !this.miniCanvas) return;
     // Nothing to draw while the radar is hidden (narrow screens, clean view)
@@ -988,7 +1005,9 @@ class NYCMapSystem {
     const look = this.cameraSystem.currentLookAt, eye = this.cameraSystem.currentPos;
     const camAngle = Math.atan2(look.x - eye.x, look.z - eye.z);
     const heading = ent.heading;
-    const wp = this.waypoint;
+    const guide = this.getGuideRoutePoints();
+    const wp = guide[0] || null;
+    const routeKey = guide.map((p) => `${p.x},${p.z},${p.kind || ''}`).join('|');
     if (!c || c.version !== version || Math.abs(scale / c.s - 1) > 0.12 ||
       Math.abs(px - c.cx) > w / c.s - w / (2 * scale) - 8 / scale ||
       Math.abs(pz - c.cz) > h / c.s - h / (2 * scale) - 8 / scale) {
@@ -1014,10 +1033,10 @@ class NYCMapSystem {
 
     // Nothing moved on the radar by a visible amount since the last frame drawn
     const d = this.miniDrawn;
-    if (d && d.bw === bw && d.bh === bh && d.wp === wp && (!wp || (d.wx === wp.x && d.wz === wp.z)) &&
+    if (d && d.bw === bw && d.bh === bh && d.routeKey === routeKey &&
       Math.abs(px - d.px) * scale < 0.05 && Math.abs(pz - d.pz) * scale < 0.05 && Math.abs(scale / d.scale - 1) < 1e-4 &&
       Math.abs(camAngle - d.camAngle) < 0.002 && Math.abs(heading - d.heading) < 0.002) return;
-    this.miniDrawn = { bw, bh, wp, wx: wp && wp.x, wz: wp && wp.z, px, pz, scale, camAngle, heading };
+    this.miniDrawn = { bw, bh, routeKey, px, pz, scale, camAngle, heading };
 
     const v = new MapView(px, pz, scale, w, h, dpr);
     ctx.save();
@@ -1032,12 +1051,43 @@ class NYCMapSystem {
     const toX = (wx) => v.toX(wx);
     const toY = (wz) => v.toY(wz);
 
-    // GPS route to the active waypoint
-    if (wp) {
-      const wx = toX(wp.x);
-      const wy = toY(wp.z);
-      drawRoute(ctx, 0, 0, wx, wy, 3);
-      drawWaypoint(ctx, wx, wy, 4.5);
+    // Guide route: every remaining mission stop (or a manual waypoint fallback). The
+    // first target gets a clamped edge marker so it stays findable even before it enters the radar.
+    if (guide.length) {
+      let fromX = 0;
+      let fromY = 0;
+      guide.forEach((stop, index) => {
+        const sx = toX(stop.x);
+        const sy = toY(stop.z);
+        const color = stop.kind === 'pickup' ? '#ff9f1a'
+          : stop.kind === 'dropoff' ? '#5fd0ff'
+            : stop.kind === 'finish' ? '#ff7a3a'
+              : MAP.route;
+        drawRoute(ctx, fromX, fromY, sx, sy, index === 0 ? 3 : 2, color);
+        if (index === 0) {
+          const marker = clampMarker(sx, sy, w, h, 10);
+          drawWaypoint(ctx, marker.x, marker.y, 4.5, color);
+          if (stop.kind) {
+            const text = stop.kind === 'pickup' ? 'PICKUP'
+              : stop.kind === 'dropoff' ? 'DROPOFF'
+                : stop.kind === 'finish' ? 'FINISH' : 'STOP';
+            ctx.save();
+            ctx.font = '700 8px system-ui, sans-serif';
+            const tw = ctx.measureText(text).width;
+            const lx = Math.max(3, Math.min(w - tw - 9, marker.x + 6));
+            const ly = Math.max(12, marker.y - 7);
+            ctx.fillStyle = 'rgba(8, 11, 15, 0.84)';
+            ctx.fillRect(lx - 3, ly - 9, tw + 7, 12);
+            ctx.fillStyle = color;
+            ctx.fillText(text, lx, ly);
+            ctx.restore();
+          }
+        } else if (sx > 0 && sx < w && sy > 0 && sy < h) {
+          drawWaypoint(ctx, sx, sy, 2.8, color);
+        }
+        fromX = sx;
+        fromY = sy;
+      });
     }
 
     // Landmark blips
@@ -1121,28 +1171,23 @@ class NYCMapSystem {
     const toX = (wx) => v.toX(wx);
     const toY = (wz) => v.toY(wz);
 
-    // GPS route on the full map
-    if (this.waypoint) {
-      const wx = toX(this.waypoint.x);
-      const wy = toY(this.waypoint.z);
-      drawRoute(ctx, toX(ent.position.x), toY(ent.position.z), wx, wy, 4);
-      drawWaypoint(ctx, wx, wy, 7);
-    }
-
-    // Active mission target blip
-    const target = this.missionSystem?.getTargetPoint?.();
-    if (target) {
-      const tx = toX(target.x);
-      const ty = toY(target.z);
-      ctx.save();
-      ctx.strokeStyle = MAP.halo;
-      ctx.lineWidth = 2.5;
-      ctx.fillStyle = '#ff7a3a';
-      ctx.beginPath();
-      ctx.arc(tx, ty, 5.5, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.stroke();
-      ctx.restore();
+    // GPS guide route on the full map: mission stops take priority, then the manual waypoint.
+    const guide = this.getGuideRoutePoints();
+    if (guide.length) {
+      let fromX = toX(ent.position.x);
+      let fromY = toY(ent.position.z);
+      guide.forEach((stop, index) => {
+        const sx = toX(stop.x);
+        const sy = toY(stop.z);
+        const color = stop.kind === 'pickup' ? '#ff9f1a'
+          : stop.kind === 'dropoff' ? '#5fd0ff'
+            : stop.kind === 'finish' ? '#ff7a3a'
+              : MAP.route;
+        drawRoute(ctx, fromX, fromY, sx, sy, index === 0 ? 4 : 2.5, color);
+        drawWaypoint(ctx, sx, sy, index === 0 ? 7 : 3.5, color);
+        fromX = sx;
+        fromY = sy;
+      });
     }
 
     // Live Player Blip & Heading Arrow, with a slow pulse to find it at a glance

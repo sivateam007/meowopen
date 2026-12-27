@@ -23,7 +23,7 @@ import { LightingSystem } from './lighting.js';
 import { NYCMapSystem } from './nyc-map.js';
 import { setupSceneCulling, updateSceneCulling } from './scene-culling.js';
 import { CityAudioSystem } from './audio-system.js';
-import { createMissionSystem } from './mission-system.js';
+import { createMissionSystem, MISSIONS } from './mission-system.js';
 import { createWantedSystem } from './wanted-system.js';
 import { collectWeaponPickup, collectHealthPickup } from './weapons.js';
 
@@ -190,6 +190,7 @@ async function initApp() {
     const saved = JSON.parse(localStorage.getItem('nyc-player-state'));
     if (saved?.version === 1) {
       controllerManager.setVehicle(saved.vehicle);
+      if (saved.bike) controllerManager.setBike(saved.bike);
       const mode = Object.hasOwn(controllerManager.entities, saved.activeMode) ? saved.activeMode : 'car';
       controllerManager.setMode(mode);
       const p = saved.entities?.[mode];
@@ -204,7 +205,13 @@ async function initApp() {
       const entities = Object.fromEntries(Object.entries(controllerManager.entities).map(([mode, entity]) => [mode, {
         x: entity.position.x, y: entity.position.y, z: entity.position.z, heading: entity.heading
       }]));
-      localStorage.setItem('nyc-player-state', JSON.stringify({ version: 1, activeMode: controllerManager.activeMode, vehicle: controllerManager.entities.car?.kind ?? 'taxi', entities }));
+      localStorage.setItem('nyc-player-state', JSON.stringify({
+        version: 1,
+        activeMode: controllerManager.activeMode,
+        vehicle: controllerManager.entities.car?.kind ?? 'taxi',
+        bike: controllerManager.entities.cyclist?.kind ?? 'city',
+        entities
+      }));
     } catch { /* Storage may be disabled or full. */ }
   }
 
@@ -370,7 +377,7 @@ async function initApp() {
   const controlHints = {
     person: [[['W', 'S'], 'Walk / Run'], [['A', 'D'], 'Turn'], [['Space'], 'Jump'], [['F'], 'Shoot'], [['Drag'], 'Orbit']],
     car: [[['W', 'S'], 'Drive / Reverse'], [['A', 'D'], 'Steer'], [['B'], 'Horn'], [['G'], 'Change Car'], [['F'], 'Shoot'], [['Drag'], 'Orbit']],
-    cyclist: [[['W', 'S'], 'Pedal / Brake'], [['Space'], 'Brake'], [['A', 'D'], 'Lean & Turn'], [['F'], 'Shoot'], [['Drag'], 'Orbit']],
+    cyclist: [[['W', 'S'], 'Throttle / Brake'], [['Space'], 'Brake'], [['A', 'D'], 'Lean & Turn'], [['F'], 'Shoot'], [['Drag'], 'Orbit']],
     helicopter: [[['W', 'S'], 'Pitch'], [['A', 'D'], 'Yaw'], [['Space', 'E'], 'Ascend'], [['Q', 'C'], 'Descend']]
   };
   // Top speeds in mph (controllers.js caps them at 8.2, 36, 19 & 52 m/s): full scale of the speed meter
@@ -403,32 +410,40 @@ async function initApp() {
     modeSwitch.style.setProperty('--ind-w', `${active.offsetWidth}px`);
   }
 
-  function selectMode(mode) {
+  // Put the player into a traffic car lifted from the street. Works for any traffic body type: the
+  // player car mesh, paint, camera and HUD all follow the stolen vehicle.
+  function adoptStolenVehicle(stolen) {
+    const own = controllerManager.entities.car;
+    if (stolen.bodyType && own?.kind !== stolen.bodyType) controllerManager.setVehicle(stolen.bodyType);
+    const c = controllerManager.entities.car;
+    c.position.x = stolen.x; c.position.z = stolen.z; c.heading = stolen.yaw;
+    c.prevX = stolen.x; c.prevZ = stolen.z;
+    c.speed = 0; c.vx = 0; c.vz = 0; c.angularVel = 0; c.steerAngle = 0; c.wheelSpin = 0;
+    c.mesh.position.copy(c.position); c.mesh.rotation.y = c.heading;
+    controllerManager.setMode('car');
+    document.body.dataset.mode = 'car';
+    touchControls.setMode('car');
+    gamepadControls.reset();
+    modeButtons.forEach((btn) => btn.classList.toggle('active', btn.getAttribute('data-mode') === 'car'));
+    placeModeIndicator();
+    if (elMode) elMode.textContent = c.label;
+    renderControlHints('car');
+    syncVehicleButtons();
+    syncVehicleActionButton();
+    if (stolen.isPolice) wantedSystem.bust();
+    showMissionToast(`Stole a ${stolen.bodyType || 'vehicle'}!`);
+    if (cameraSystem.getActivePreset().category !== 'follow') selectCamera('chase', false);
+  }
+
+  function selectMode(mode, { steal = true } = {}) {
     // On foot + pressing Drive: steal a nearby traffic car if closer than your own car.
-    if (mode === 'car' && controllerManager.activeMode === 'person') {
+    if (steal && mode === 'car' && controllerManager.activeMode === 'person') {
       const p = controllerManager.entities.person?.position;
       const own = controllerManager.entities.car;
       const dOwn = (p && own?.position) ? Math.hypot(own.position.x - p.x, own.position.z - p.z) : Infinity;
       const stolen = (dOwn > 5) ? trafficSystem.stealNearest(p?.x ?? 0, p?.z ?? 0, 4) : null;
       if (stolen) {
-        if (stolen.bodyType && own?.kind !== stolen.bodyType) controllerManager.setVehicle(stolen.bodyType);
-        const c = controllerManager.entities.car;
-        c.position.x = stolen.x; c.position.z = stolen.z; c.heading = stolen.yaw;
-        c.prevX = stolen.x; c.prevZ = stolen.z;
-        c.speed = 0; c.vx = 0; c.vz = 0; c.angularVel = 0; c.steerAngle = 0; c.wheelSpin = 0;
-        c.mesh.position.copy(c.position); c.mesh.rotation.y = c.heading;
-        controllerManager.setMode('car');
-        document.body.dataset.mode = 'car';
-        touchControls.setMode('car');
-        gamepadControls.reset();
-        modeButtons.forEach((btn) => btn.classList.toggle('active', btn.getAttribute('data-mode') === 'car'));
-        placeModeIndicator();
-        if (elMode) elMode.textContent = c.label;
-        renderControlHints('car');
-        syncVehicleButtons();
-        if (stolen.isPolice) wantedSystem.bust();
-        showMissionToast(`Stole a ${stolen.bodyType}!`);
-        if (cameraSystem.getActivePreset().category !== 'follow') selectCamera('chase', false);
+        adoptStolenVehicle(stolen);
         return;
       }
     }
@@ -443,6 +458,7 @@ async function initApp() {
     const ent = controllerManager.getActiveEntity();
     if (elMode) elMode.textContent = ent.label;
     renderControlHints(mode);
+    syncVehicleActionButton();
 
     // If currently on a static scenic camera, switch to 3rd-Person Chase so user sees their selected character/vehicle
     const currentCam = cameraSystem.getActivePreset();
@@ -507,7 +523,13 @@ async function initApp() {
       let above = pop.dataset.side === 'above';
       // The camera control moves to the top on touch screens; open toward the available space.
       if ((above ? spaceAbove : spaceBelow) < 160) above = spaceAbove > spaceBelow;
-      pop.style.right = `${Math.max(8, window.innerWidth - align.getBoundingClientRect().right)}px`;
+      if (pop.dataset.alignSide === 'left') {
+        pop.style.left = `${Math.max(8, r.left)}px`;
+        pop.style.right = 'auto';
+      } else {
+        pop.style.left = 'auto';
+        pop.style.right = `${Math.max(8, window.innerWidth - align.getBoundingClientRect().right)}px`;
+      }
       if (above) {
         pop.style.top = 'auto';
         pop.style.bottom = `${window.innerHeight - r.top + 8}px`;
@@ -639,17 +661,63 @@ async function initApp() {
   const openMapBtn = document.getElementById('btn-open-map');
   if (openMapBtn) openMapBtn.addEventListener('click', () => mapSystem.toggleFullMap(true));
 
-  // Vehicle picker: rebuild the player's car as the chosen BODY_SPECS body, keep the HUD label and
-  // the highlighted entry in step, and persist the choice with the rest of the player state.
   const vehicleButtons = document.querySelectorAll('[data-vehicle]');
+  const bikeButtons = document.querySelectorAll('[data-bike]');
+  const vehicleActionBtn = document.getElementById('btn-vehicle-action');
+  const vehicleActionLabel = document.getElementById('vehicle-action-label');
+  function syncVehicleActionButton() {
+    if (!vehicleActionBtn || !vehicleActionLabel) return;
+    const mode = controllerManager.activeMode;
+    const label = mode === 'person'
+      ? 'Steal vehicle'
+      : mode === 'cyclist'
+        ? 'Get off moto'
+        : mode === 'helicopter'
+          ? 'Exit aircraft'
+          : 'Get out';
+    vehicleActionLabel.textContent = label;
+    vehicleActionBtn.title = mode === 'person'
+      ? 'Steal the nearest traffic vehicle [E]'
+      : 'Get out and continue on foot [E]';
+  }
   function syncVehicleButtons() {
     const kind = controllerManager.entities.car?.kind;
     vehicleButtons.forEach((btn) => btn.classList.toggle('active', btn.getAttribute('data-vehicle') === kind));
+    const bikeKind = controllerManager.entities.cyclist?.kind;
+    bikeButtons.forEach((btn) => btn.classList.toggle('active', btn.getAttribute('data-bike') === bikeKind));
+  }
+  if (vehicleActionBtn) {
+    vehicleActionBtn.addEventListener('click', () => {
+      if (controllerManager.activeMode !== 'person') {
+        selectMode('person');
+        return;
+      }
+      const p = controllerManager.entities.person?.position;
+      const stolen = trafficSystem.stealNearest(p?.x ?? 0, p?.z ?? 0, 18);
+      if (stolen) adoptStolenVehicle(stolen);
+      else showMissionToast('No traffic vehicle nearby — walk closer.');
+    });
   }
   vehicleButtons.forEach((btn) => {
     btn.addEventListener('click', () => {
       if (controllerManager.setVehicle(btn.getAttribute('data-vehicle'))) {
-        if (controllerManager.activeMode === 'car' && elMode) elMode.textContent = controllerManager.getActiveEntity().label;
+        if (controllerManager.activeMode !== 'car') {
+          // Do not steal a traffic car here: the user explicitly chose this body.
+          selectMode('car', { steal: false });
+        } else if (elMode) {
+          elMode.textContent = controllerManager.getActiveEntity().label;
+        }
+        syncVehicleButtons();
+        savePlayerState();
+      }
+      closePopovers();
+    });
+  });
+  bikeButtons.forEach((btn) => {
+    btn.addEventListener('click', () => {
+      if (controllerManager.setBike(btn.getAttribute('data-bike'))) {
+        if (controllerManager.activeMode !== 'cyclist') selectMode('cyclist');
+        else if (elMode) elMode.textContent = controllerManager.getActiveEntity().label;
         syncVehicleButtons();
         savePlayerState();
       }
@@ -678,20 +746,80 @@ async function initApp() {
     setTimeout(() => el.remove(), 4500);
   }
   let missionStatus = 'Missions: none';
+  let initialMissionLevel = 1;
+  try {
+    const savedLevel = Number(localStorage.getItem('nyc-mission-level'));
+    if (Number.isFinite(savedLevel) && savedLevel >= 1) initialMissionLevel = Math.floor(savedLevel);
+  } catch { /* Mission level still starts at 1 when storage is unavailable. */ }
+  const missionButtons = new Map();
+  function syncMissionBoard() {
+    missionButtons.forEach((button, id) => {
+      const active = id === missionSystem.activeMissionId;
+      button.classList.toggle('active', active);
+      button.setAttribute('aria-pressed', String(active));
+    });
+  }
   const missionSystem = createMissionSystem({
     controllerManager,
+    initialLevel: initialMissionLevel,
     onEvent: (type, event) => {
       if (type === 'missionStart') {
-        showMissionToast(`Mission: ${event.mission.name}`);
-        missionStatus = `${event.mission.name} — go!`;
+        showMissionToast(`Lv ${event.level} · Mission: ${event.mission.name}`);
+        missionStatus = `Lv ${event.level} · ${event.mission.name} — go!`;
       } else if (type === 'missionProgress') {
-        missionStatus = `${event.mission.name} — ${event.label}`;
+        missionStatus = `Lv ${event.level} · ${event.mission.name} — ${event.label}`;
       } else if (type === 'missionComplete') {
         showMissionToast(`Mission complete: ${event.mission.name}! Reward: $${(event.reward / 100).toFixed(2)}`);
         missionStatus = 'Missions: none';
+      } else if (type === 'missionLevelUp') {
+        showMissionToast(`Level ${event.level} unlocked!`);
+        try { localStorage.setItem('nyc-mission-level', String(event.level)); } catch { /* Storage is optional. */ }
+      } else if (type === 'missionFailed') {
+        showMissionToast('Mission failed — restarting');
       }
       renderMissionStatus(missionStatus);
+      syncMissionBoard();
     }
+  });
+  const modeNames = { car: 'Car', cyclist: 'Moto', helicopter: 'Helicopter' };
+  function startMission(mission) {
+    if (!mission) return;
+    if (mission.vehicle && controllerManager.setVehicle(mission.vehicle)) {
+      syncVehicleButtons();
+      savePlayerState();
+    }
+    if (mission.requiresMode) selectMode(mission.requiresMode, { steal: false });
+    missionSystem.stop();
+    missionSystem.start(mission.id, elapsed);
+    closePopovers();
+  }
+  const missionList = document.getElementById('mission-list');
+  if (missionList) {
+    for (const mission of MISSIONS) {
+      const button = document.createElement('button');
+      button.className = 'pop-item mission-item';
+      button.type = 'button';
+      button.dataset.mission = mission.id;
+      button.setAttribute('aria-pressed', 'false');
+      const name = document.createElement('span');
+      name.className = 'pop-name';
+      name.textContent = mission.name;
+      const detail = document.createElement('span');
+      detail.className = 'pop-sub';
+      detail.textContent = mission.requiresMode
+        ? `${modeNames[mission.requiresMode] || mission.requiresMode} · ${mission.description}`
+        : mission.description;
+      button.append(name, detail);
+      button.addEventListener('click', () => startMission(mission));
+      missionList.appendChild(button);
+      missionButtons.set(mission.id, button);
+    }
+  }
+  // One-tap shortcuts keep the two headline jobs visible without opening the board.
+  document.querySelectorAll('[data-quick-mission]').forEach((button) => {
+    button.addEventListener('click', () => {
+      startMission(MISSIONS.find((mission) => mission.id === button.dataset.quickMission));
+    });
   });
   // Start the first mission without teleporting so the player keeps their current/restored position.
   missionSystem.start('pizza-delivery', 0, { teleport: false });
@@ -807,8 +935,8 @@ async function initApp() {
         if (!e.repeat && !e.metaKey && !e.ctrlKey && !e.altKey && !mapSystem.isFullMapOpen) shoot();
         break;
       case 'KeyE':
-        if (!e.repeat && !e.metaKey && !e.ctrlKey && !e.altKey && !mapSystem.isFullMapOpen && controllerManager.activeMode === 'person') {
-          selectMode('car');
+        if (!e.repeat && !e.metaKey && !e.ctrlKey && !e.altKey && !mapSystem.isFullMapOpen && controllerManager.activeMode !== 'helicopter') {
+          vehicleActionBtn?.click();
         }
         break;
     }
@@ -986,6 +1114,11 @@ async function initApp() {
     if (warmedUp) updateSceneCulling(cameraSystem.camera.position); // the warm-up frame draws every chunk
     // Traffic collisions can move the player after controller updates; finalize moving hierarchies here.
     for (const root of dynamicRoots) root.updateMatrixWorld();
+    // Vehicle/bike selections build a replacement entity after the startup matrix cache was created.
+    // Update the active car and bike (including its separate rider helmet) so every new selection is visible.
+    controllerManager.entities.car?.mesh.updateMatrixWorld();
+    controllerManager.entities.cyclist?.mesh.updateMatrixWorld();
+    controllerManager.entities.cyclist?.helmet?.updateMatrixWorld();
 
     // Render frame via TSL RenderPipeline (SSR + Bloom)
     if (!warmedUp) {

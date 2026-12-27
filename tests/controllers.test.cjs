@@ -882,6 +882,43 @@ test('setVehicle rebuilds the player car in place and keeps the driving state', 
   assert.equal(built, 1, 'an unknown body never reaches the builder');
 });
 
+test('setBike swaps the bicycle frame while keeping the rider in place', () => {
+  const { controller } = keyboardHarness();
+  const vec = (x, y, z) => ({ x, y, z, copy(other) { this.x = other.x; this.y = other.y; this.z = other.z; } });
+  const removed = [];
+  const makeBike = (kind) => ({
+    kind,
+    label: `${kind} bike`,
+    position: vec(5.2, 0, 8),
+    heading: 0.4,
+    speed: 7,
+    leanAngle: 0.1,
+    pedalPhase: 1.2,
+    _brakeHold: 0,
+    mesh: { position: vec(0, 0, 0), rotation: { y: 0 }, visible: true },
+    riderCrowd: { meshes: ['rider'] },
+    helmet: 'helmet'
+  });
+  controller.scene = { remove: (mesh) => removed.push(mesh) };
+  const oldBike = makeBike('city');
+  const oldRoot = oldBike.mesh;
+  controller.entities = { cyclist: oldBike };
+  controller.createCyclistEntity = (kind) => makeBike(kind);
+
+  assert.equal(controller.setBike('courier'), true, 'a different bike style is accepted');
+  const bike = controller.entities.cyclist;
+  assert.equal(bike.kind, 'courier');
+  assert.equal(bike.position.x, 5.2);
+  assert.equal(bike.position.z, 8);
+  assert.equal(bike.heading, 0.4);
+  assert.equal(bike.speed, 7);
+  assert.equal(removed[0], oldRoot, 'the old frame leaves the scene');
+  assert.equal(removed[1], 'rider', 'the old rider meshes leave the scene');
+  assert.equal(removed[2], 'helmet', 'the old helmet leaves the scene');
+  assert.equal(controller.setBike('courier'), false, 'the current bike is not rebuilt');
+  assert.equal(controller.setBike('unknown'), false, 'an unknown bike is rejected');
+});
+
 test('takeDamage drains health through armor and respawns at zero', () => {
   const { controller } = keyboardHarness();
   controller.stats = { health: 100, armor: 0, maxHealth: 100 };
