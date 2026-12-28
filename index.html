@@ -190,6 +190,12 @@
     <button id="tp-centralpark" class="pop-item tp-btn" data-teleport="centralpark" type="button"><span class="pop-name">Central Park</span><span class="pop-sub">6th Ave · Central Park South</span></button>
     <button id="tp-henge" class="pop-item tp-btn" data-teleport="henge" type="button"><span class="pop-name">Manhattanhenge</span><span class="pop-sub">34th St · best at Golden Hour</span></button>
     <button id="tp-owtc" class="pop-item tp-btn" data-teleport="owtc" type="button"><span class="pop-name">One World Trade Center</span><span class="pop-sub">Vesey St · Financial District</span></button>
+    <div class="pop-title pop-title-sub">GTA side jobs</div>
+    <button id="tp-ammunation" class="pop-item tp-btn" data-teleport="ammunation" type="button"><span class="pop-name">Ammu-Nation</span><span class="pop-sub">7th Ave · 34th St gun shop</span></button>
+    <button id="tp-pizzacorner" class="pop-item tp-btn" data-teleport="pizzacorner" type="button"><span class="pop-name">Pizza Corner</span><span class="pop-sub">8th Ave · 36th St slice counter</span></button>
+    <button id="tp-depot" class="pop-item tp-btn" data-teleport="depot" type="button"><span class="pop-name">24/7 Depot</span><span class="pop-sub">9th Ave · 42nd St supply depot</span></button>
+    <button id="tp-hospital" class="pop-item tp-btn" data-teleport="hospital" type="button"><span class="pop-name">Midtown Hospital</span><span class="pop-sub">10th Ave · 34th St ER</span></button>
+    <button id="tp-precinct" class="pop-item tp-btn" data-teleport="precinct" type="button"><span class="pop-name">Midtown Precinct</span><span class="pop-sub">6th Ave · 35th St police station</span></button>
   </div>
 
   <!-- Vehicle Picker (native popover: light-dismiss & Esc) -->
@@ -197,6 +203,10 @@
     <div class="pop-title">Motorbikes</div>
     <button id="veh-city-bike" class="pop-item veh-btn" data-bike="city" type="button"><span class="pop-name">NYC Motorbike</span><span class="pop-sub">Blue frame · Throttle</span></button>
     <button id="veh-courier-bike" class="pop-item veh-btn" data-bike="courier" type="button"><span class="pop-name">Courier Motorbike</span><span class="pop-sub">Green frame · Throttle</span></button>
+    <button id="veh-racing-bike" class="pop-item veh-btn" data-bike="racing" type="button"><span class="pop-name">NRG-500 Racing Bike</span><span class="pop-sub">Red · Sport class</span></button>
+    <button id="veh-sanchez-bike" class="pop-item veh-btn" data-bike="sanchez" type="button"><span class="pop-name">Sanchez Dirt Bike</span><span class="pop-sub">Yellow · Off-road</span></button>
+    <button id="veh-cruiser-bike" class="pop-item veh-btn" data-bike="cruiser" type="button"><span class="pop-name">Freeway Cruiser</span><span class="pop-sub">Black · Long-distance</span></button>
+    <button id="veh-scooter-bike" class="pop-item veh-btn" data-bike="scooter" type="button"><span class="pop-name">Faggio Scooter</span><span class="pop-sub">Cream · City scooter</span></button>
     <div class="pop-title pop-title-sub">Cars</div>
     <button id="veh-sedan" class="pop-item veh-btn" data-vehicle="sedan" type="button"><span class="pop-name">City Sedan</span><span class="pop-sub">Balanced · 4-door</span></button>
     <button id="veh-suv" class="pop-item veh-btn" data-vehicle="suv" type="button"><span class="pop-name">Street SUV</span><span class="pop-sub">Heavy · High ride</span></button>
@@ -216,9 +226,12 @@
     <div class="mission-quick" role="group" aria-label="Quick missions">
       <button class="mission-chip" type="button" data-quick-mission="pizza-delivery" title="Start Pizza Delivery">Pizza</button>
       <button class="mission-chip" type="button" data-quick-mission="taxi-fares" title="Start Taxi Fares">Taxi</button>
+      <button class="mission-chip" type="button" data-quick-mission="ammu-nation-run" title="Start Ammu-Nation Run">Ammu</button>
       <button id="btn-missions" class="mission-open" type="button" popovertarget="mission-popover" title="Choose any mission">All missions</button>
+      <button id="btn-stop-mission" class="mission-open mission-stop" type="button" title="Stop the current mission [X]" disabled>Stop</button>
     </div>
     <div id="hud-mission" class="location" aria-live="polite"></div>
+    <div id="hud-mission-progress" class="mission-progress" aria-hidden="true"><span id="hud-mission-progress-fill"></span></div>
     <div id="hud-location" class="location" aria-live="off"></div>
     <aside id="minimap-card" class="panel radar" aria-label="Live NYC Street Radar Minimap" title="Open the full New York City street map [M]">
       <canvas id="minimap-canvas"></canvas>
@@ -230,7 +243,7 @@
   <!-- Bottom-Center: Third-Person Mode Switcher & Controls Guide -->
   <footer class="hud hud-bottom-center">
     <div id="hud-controls-hint" class="controls-hint"></div>
-    <button id="btn-vehicle-action" class="panel vehicle-action" type="button" title="Get out or steal the nearest traffic vehicle [E]">
+    <button id="btn-vehicle-action" class="panel vehicle-action" type="button" title="Get out or steal a nearby car or motorbike [E]">
       <svg class="icon" aria-hidden="true"><use href="#i-car"/></svg>
       <span id="vehicle-action-label">Steal vehicle</span>
       <kbd>E</kbd>

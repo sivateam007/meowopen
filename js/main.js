@@ -665,6 +665,116 @@ async function initApp() {
   const bikeButtons = document.querySelectorAll('[data-bike]');
   const vehicleActionBtn = document.getElementById('btn-vehicle-action');
   const vehicleActionLabel = document.getElementById('vehicle-action-label');
+
+  // GTA-style parked motorcycles can be stolen on foot too. Traffic supplies the moving cars; these
+  // street-parked two-wheelers fill the gap in the theft system and give the bike classes a real world home.
+  const BIKE_THEFT_SPOTS = [
+    { key: 'timessq', style: 'racing', label: 'NRG-500 Racing Bike', color: 0xe21d2f },
+    { key: 'bryant', style: 'sanchez', label: 'Sanchez Dirt Bike', color: 0xf0b91b },
+    { key: 'flatiron', style: 'cruiser', label: 'Freeway Cruiser', color: 0x20242c },
+    { key: 'owtc', style: 'scooter', label: 'Faggio Scooter', color: 0xe9e3cd },
+    { key: 'chrysler', style: 'courier', label: 'Courier Motorbike', color: 0x1fa76b }
+  ];
+  const parkedBikes = [];
+
+  function createParkedBikeModel(color) {
+    const root = new THREE.Group();
+    const frameMat = new THREE.MeshStandardMaterial({ color, roughness: 0.42, metalness: 0.25 });
+    const tireMat = new THREE.MeshStandardMaterial({ color: 0x131519, roughness: 0.9 });
+    const chromeMat = new THREE.MeshStandardMaterial({ color: 0xdce5ef, roughness: 0.2, metalness: 0.8 });
+    const wheel = new THREE.TorusGeometry(0.34, 0.075, 10, 22);
+    wheel.rotateY(Math.PI * 0.5);
+    for (const z of [-0.62, 0.62]) {
+      const tyre = new THREE.Mesh(wheel, tireMat);
+      tyre.position.z = z;
+      tyre.position.y = 0.38;
+      tyre.castShadow = true;
+      root.add(tyre);
+      const rim = new THREE.Mesh(new THREE.TorusGeometry(0.26, 0.025, 8, 20), chromeMat);
+      rim.rotation.y = Math.PI * 0.5;
+      rim.position.set(0, 0.38, z);
+      root.add(rim);
+    }
+    const body = new THREE.Mesh(new THREE.BoxGeometry(0.26, 0.24, 1.05), frameMat);
+    body.position.set(0, 0.67, 0);
+    body.castShadow = true;
+    root.add(body);
+    const tank = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.25, 0.38), frameMat);
+    tank.position.set(0, 0.88, 0.14);
+    tank.castShadow = true;
+    root.add(tank);
+    const seat = new THREE.Mesh(new THREE.BoxGeometry(0.25, 0.11, 0.52), tireMat);
+    seat.position.set(0, 0.9, -0.38);
+    root.add(seat);
+    const bars = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.035, 0.68, 8), chromeMat);
+    bars.rotation.z = Math.PI * 0.5;
+    bars.position.set(0, 1.06, 0.48);
+    root.add(bars);
+    const marker = new THREE.Mesh(new THREE.TorusGeometry(1.35, 0.035, 8, 32), new THREE.MeshBasicMaterial({ color: 0x58b9ff }));
+    marker.rotation.x = -Math.PI * 0.5;
+    marker.position.y = 0.04;
+    root.add(marker);
+    return root;
+  }
+
+  for (const spot of BIKE_THEFT_SPOTS) {
+    const loc = TELEPORT_LOCATIONS[spot.key];
+    if (!loc) continue;
+    const heading = loc.heading ?? 0;
+    const mesh = createParkedBikeModel(spot.color);
+    const x = loc.x + Math.cos(heading) * 2.8;
+    const z = loc.z - Math.sin(heading) * 2.8;
+    mesh.position.set(x, 0.1, z);
+    mesh.rotation.y = heading + 0.35;
+    mesh.name = `ParkedBike:${spot.style}`;
+    scene.add(mesh);
+    parkedBikes.push({ ...spot, x, z, heading, mesh, stolen: false });
+  }
+
+  function stealNearestBike(x, z, range = 18) {
+    let nearest = null;
+    let best = range * range;
+    for (const bike of parkedBikes) {
+      if (bike.stolen) continue;
+      const d = (bike.x - x) ** 2 + (bike.z - z) ** 2;
+      if (d < best) {
+        best = d;
+        nearest = bike;
+      }
+    }
+    return nearest;
+  }
+
+  function adoptParkedBike(bike) {
+    bike.stolen = true;
+    scene.remove(bike.mesh);
+    if (!controllerManager.setBike(bike.style)) {
+      const fallback = controllerManager.entities.cyclist;
+      if (fallback) fallback.kind = bike.style;
+    }
+    const c = controllerManager.entities.cyclist;
+    c.position.x = bike.x;
+    c.position.z = bike.z;
+    c.heading = bike.heading;
+    c.prevX = bike.x;
+    c.prevZ = bike.z;
+    c.speed = 0;
+    c.leanAngle = 0;
+    controllerManager.setMode('cyclist');
+    controllerManager.teleportActiveTo(bike.x, bike.z, bike.heading);
+    document.body.dataset.mode = 'cyclist';
+    touchControls.setMode('cyclist');
+    gamepadControls.reset();
+    modeButtons.forEach((btn) => btn.classList.toggle('active', btn.getAttribute('data-mode') === 'cyclist'));
+    placeModeIndicator();
+    if (elMode) elMode.textContent = c.label;
+    renderControlHints('cyclist');
+    syncVehicleButtons();
+    syncVehicleActionButton();
+    showMissionToast(`Stole the ${bike.label}!`);
+    if (cameraSystem.getActivePreset().category !== 'follow') selectCamera('chase', false);
+  }
+
   function syncVehicleActionButton() {
     if (!vehicleActionBtn || !vehicleActionLabel) return;
     const mode = controllerManager.activeMode;
@@ -677,7 +787,7 @@ async function initApp() {
           : 'Get out';
     vehicleActionLabel.textContent = label;
     vehicleActionBtn.title = mode === 'person'
-      ? 'Steal the nearest traffic vehicle [E]'
+      ? 'Steal a nearby car or motorbike [E]'
       : 'Get out and continue on foot [E]';
   }
   function syncVehicleButtons() {
@@ -693,9 +803,20 @@ async function initApp() {
         return;
       }
       const p = controllerManager.entities.person?.position;
-      const stolen = trafficSystem.stealNearest(p?.x ?? 0, p?.z ?? 0, 18);
-      if (stolen) adoptStolenVehicle(stolen);
-      else showMissionToast('No traffic vehicle nearby — walk closer.');
+      const px = p?.x ?? 0;
+      const pz = p?.z ?? 0;
+      const stolenCar = trafficSystem.stealNearest(px, pz, 18);
+      const stolenBike = stealNearestBike(px, pz, 18);
+      if (stolenBike) {
+        const carDistance = stolenCar ? Math.hypot(stolenCar.x - px, stolenCar.z - pz) : Infinity;
+        const bikeDistance = Math.hypot(stolenBike.x - px, stolenBike.z - pz);
+        if (bikeDistance <= carDistance) {
+          adoptParkedBike(stolenBike);
+          return;
+        }
+      }
+      if (stolenCar) adoptStolenVehicle(stolenCar);
+      else showMissionToast('No car or motorbike nearby — walk closer.');
     });
   }
   vehicleButtons.forEach((btn) => {
@@ -728,8 +849,14 @@ async function initApp() {
 
   // Mission status line & toasts, driven by the mission system's events.
   const elMission = document.getElementById('hud-mission');
+  const missionProgressFill = document.getElementById('hud-mission-progress-fill');
   function renderMissionStatus(text) {
     if (elMission) elMission.replaceChildren(text ? [text] : []);
+  }
+  function renderMissionProgress(done, total) {
+    if (!missionProgressFill) return;
+    const fraction = total > 0 ? Math.max(0, Math.min(1, done / total)) : 0;
+    missionProgressFill.style.width = `${(fraction * 100).toFixed(1)}%`;
   }
   function showMissionToast(text) {
     let host = document.getElementById('mission-toasts');
@@ -752,21 +879,25 @@ async function initApp() {
     if (Number.isFinite(savedLevel) && savedLevel >= 1) initialMissionLevel = Math.floor(savedLevel);
   } catch { /* Mission level still starts at 1 when storage is unavailable. */ }
   const missionButtons = new Map();
+  const stopMissionBtn = document.getElementById('btn-stop-mission');
   function syncMissionBoard() {
     missionButtons.forEach((button, id) => {
       const active = id === missionSystem.activeMissionId;
       button.classList.toggle('active', active);
       button.setAttribute('aria-pressed', String(active));
     });
+    if (stopMissionBtn) stopMissionBtn.disabled = !missionSystem.activeMissionId;
   }
   const missionSystem = createMissionSystem({
     controllerManager,
     initialLevel: initialMissionLevel,
     onEvent: (type, event) => {
       if (type === 'missionStart') {
+        renderMissionProgress(0, 1);
         showMissionToast(`Lv ${event.level} · Mission: ${event.mission.name}`);
         missionStatus = `Lv ${event.level} · ${event.mission.name} — go!`;
       } else if (type === 'missionProgress') {
+        renderMissionProgress(event.done, event.total);
         missionStatus = `Lv ${event.level} · ${event.mission.name} — ${event.label}`;
       } else if (type === 'missionStop') {
         const stop = event.stop;
@@ -780,18 +911,34 @@ async function initApp() {
           showMissionToast(`${event.mission.name}: ${stop.job}/${stop.jobTotal} delivered`);
         }
       } else if (type === 'missionComplete') {
+        renderMissionProgress(1, 1);
         showMissionToast(`Mission complete: ${event.mission.name}! Reward: $${(event.reward / 100).toFixed(2)}`);
         missionStatus = 'Missions: none';
       } else if (type === 'missionLevelUp') {
         showMissionToast(`Level ${event.level} unlocked!`);
         try { localStorage.setItem('nyc-mission-level', String(event.level)); } catch { /* Storage is optional. */ }
       } else if (type === 'missionFailed') {
+        renderMissionProgress(0, 1);
         showMissionToast('Mission failed — restarting');
       }
       renderMissionStatus(missionStatus);
       syncMissionBoard();
     }
   });
+  function stopMission() {
+    if (!missionSystem.activeMissionId) {
+      showMissionToast('No active mission to stop.');
+      return;
+    }
+    missionSystem.stop();
+    renderMissionProgress(0, 1);
+    missionStatus = 'Missions: none';
+    renderMissionStatus(missionStatus);
+    showMissionToast('Mission stopped — you are free to roam.');
+    syncMissionBoard();
+    closePopovers();
+  }
+  if (stopMissionBtn) stopMissionBtn.addEventListener('click', stopMission);
   const modeNames = { car: 'Car', cyclist: 'Moto', helicopter: 'Helicopter' };
   function startMission(mission) {
     if (!mission) return;
@@ -1077,6 +1224,9 @@ async function initApp() {
         if (!e.repeat && !e.metaKey && !e.ctrlKey && !e.altKey && !mapSystem.isFullMapOpen && controllerManager.activeMode !== 'helicopter') {
           vehicleActionBtn?.click();
         }
+        break;
+      case 'KeyX':
+        if (!e.repeat && !e.metaKey && !e.ctrlKey && !e.altKey && !mapSystem.isFullMapOpen) stopMission();
         break;
     }
   });

@@ -71,7 +71,11 @@ const VEHICLE_LABEL = {
 // the selectable City and Courier bikes without adding another drive controller.
 const BIKE_STYLES = {
   city: { label: 'NYC Motorbike', color: 0x0078e8 },
-  courier: { label: 'Courier Motorbike', color: 0x1fa76b }
+  courier: { label: 'Courier Motorbike', color: 0x1fa76b },
+  racing: { label: 'NRG-500 Racing Bike', color: 0xe21d2f },
+  sanchez: { label: 'Sanchez Dirt Bike', color: 0xf0b91b },
+  cruiser: { label: 'Freeway Cruiser', color: 0x20242c },
+  scooter: { label: 'Faggio Scooter', color: 0xe9e3cd }
 };
 
 function driveSpeed(speed, throttle, dt, drive) {

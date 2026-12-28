@@ -6,13 +6,15 @@ A New York City simulation built with [three.js](https://threejs.org/), WebGPURe
 
 ## Playing
 
-- Switch between **Person**, **Car**, **Moto**, and **Helicopter** with the mode buttons or keys `1`–`4`. Open the vehicle picker to choose a car body, the blue NYC Motorbike, or the green Courier Motorbike. Your selection is saved and keeps working after a reload.
-- Press **E** or the **Steal vehicle / Get out** button to exit the current ride or take the nearest traffic car. The stolen vehicle's body type and paint carry over into the player car.
-- Use the **Pizza** and **Taxi** shortcut buttons or the **All missions** board to jump directly into **Taxi Driver** or **Pizza Delivery**.
+- Switch between **Person**, **Car**, **Moto**, and **Helicopter** with the mode buttons or keys `1`–`4`. Open the vehicle picker to choose a car body or one of six motorbikes: City, Courier, NRG-500 Racing, Sanchez Dirt Bike, Freeway Cruiser, and Faggio Scooter. Your selection is saved and keeps working after a reload.
+- Press **E** or the **Steal vehicle / Get out** button to exit the current ride or steal the nearest street car or parked motorbike. Parked bikes are marked with blue rings at Times Square, Bryant Park, the Flatiron, One World Trade Center, and the Chrysler Building. The stolen vehicle's body type and paint carry over into your ride.
+- Use the **Pizza**, **Taxi**, or **Ammu** shortcut buttons or the **All missions** board to start a job directly. Press **Stop** or `X` to cancel an active mission and return to free roam; the mission route and progress bar clear immediately.
 - **Taxi Driver** is a five-fare GTA-style run: collect a passenger at the yellow pickup beacon, drive them to the green drop-off beacon, and repeat. The fare is visible waiting on the sidewalk, sits in the cab while riding, and leaves at each drop-off. The GPS and radar follow the current leg, so they reroute as soon as a fare ends.
 - **Pizza Delivery** starts at a rotating Pizza Corner, collects the order, then follows five drop-off clients one at a time. The delivery route uses the same current-leg guidance.
+- **GTA-style side jobs** include **Ammu-Nation Run** (ammo crates), **Pizza Corner Rush** (pizza boxes), **Depot Supply Run** (supply crates), **Vigilante Patrol**, and **Paramedic Rescue**. Each has its own pickup/drop-off chain, reward, and route guidance.
 - The campaign runs through pizza delivery, taxi fares, package delivery, street racing, sightseeing, bike courier, survival, and a helicopter sky tour. Finish the whole campaign to advance a level: rewards rise and the route changes.
-- Missions must be completed in order and in the required mode. Check the mission card for the current leg. Pickups have amber markers, drop-offs green markers, and the finish orange-red.
+- Missions must be completed in order and in the required mode. Check the mission card for the current leg. Pickups have amber markers, drop-offs green markers, and the finish orange-red. A live progress bar tracks each leg.
+- Teleports now include Ammu-Nation, Pizza Corner, the 24/7 Depot, Midtown Hospital, and Midtown Police Precinct.
 - Open the full map with `M`. It draws the active mission guide route to the current leg target; a manual waypoint is used when no mission is active. On touch screens a compact live minimap now stays above the movement controls.
 
 ## Make it your own

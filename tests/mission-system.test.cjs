@@ -15,7 +15,12 @@ const TELEPORT_LOCATIONS = {
   henge: { x: 233.1, z: 636.9, heading: -Math.PI / 2 },
   chrysler: { x: 470.8, z: 163.4, heading: Math.PI },
   flatiron: { x: 4, z: 1742, heading: 0 },
-  owtc: { x: 4, z: 5850, heading: 0 }
+  owtc: { x: 4, z: 5850, heading: 0 },
+  ammunation: { x: -581, z: 636, heading: 0 },
+  pizzacorner: { x: -770, z: 477, heading: Math.PI },
+  depot: { x: -950, z: 163, heading: 0 },
+  hospital: { x: -1120, z: 636, heading: Math.PI },
+  precinct: { x: -306, z: 600, heading: Math.PI }
 };
 
 const { MISSIONS, PIZZA_CORNERS, buildMissionRoute, missionProgress, createMissionSystem } = loadModule(source, {
@@ -27,7 +32,9 @@ const at = (key) => ({ x: TELEPORT_LOCATIONS[key].x, z: TELEPORT_LOCATIONS[key].
 test('the campaign includes pizza, courier, survival and sky missions', () => {
   assert.equal(JSON.stringify(MISSIONS.map((m) => m.id)), JSON.stringify([
     'pizza-delivery', 'taxi-fares', 'package-delivery', 'street-race',
-    'sightseeing-tour', 'bike-courier', 'survival', 'sky-tour'
+    'sightseeing-tour', 'bike-courier', 'survival', 'sky-tour',
+    'ammu-nation-run', 'pizza-corner-rush', 'depot-supply-run',
+    'vigilante-patrol', 'paramedic-rescue'
   ]));
   assert.ok(MISSIONS.some((m) => m.type === 'delivery'));
   assert.ok(MISSIONS.some((m) => m.type === 'delivery' && m.deliveries >= 3));
@@ -170,7 +177,7 @@ test('completing the whole campaign raises the experienced-route level', () => {
   });
   system.start('pizza-delivery', 0);
 
-  for (let guard = 0; guard < 12 && system.campaignLevel === 1; guard++) {
+  for (let guard = 0; guard < MISSIONS.length + 2 && system.campaignLevel === 1; guard++) {
     const mission = MISSIONS.find((m) => m.id === system.activeMissionId);
     if (!mission) break;
     if (mission.requiresMode) mode = mission.requiresMode;
@@ -191,4 +198,47 @@ test('completing the whole campaign raises the experienced-route level', () => {
   assert.equal(system.campaignLevel, 2);
   assert.ok(events.some((e) => e.type === 'missionLevelUp' && e.level === 2));
   assert.equal(system.activeMissionId, 'pizza-delivery', 'the next level starts the campaign again');
+});
+
+test('GTA-style side jobs use their own Ammu-Nation, Pizza Corner and depot pickups', () => {
+  const ammu = MISSIONS.find((mission) => mission.id === 'ammu-nation-run');
+  const pizzaCorner = MISSIONS.find((mission) => mission.id === 'pizza-corner-rush');
+  const depot = MISSIONS.find((mission) => mission.id === 'depot-supply-run');
+  assert.equal(ammu.type, 'delivery');
+  assert.equal(pizzaCorner.type, 'delivery');
+  assert.equal(depot.type, 'delivery');
+
+  const ammuRoute = buildMissionRoute(ammu, 1);
+  assert.equal(ammuRoute[0].key, 'ammunation');
+  assert.equal(ammuRoute[0].kind, 'pickup');
+  assert.match(ammuRoute[0].label, /Ammu-Nation/);
+  assert.equal(ammuRoute.filter((stop) => stop.kind === 'dropoff').length, 4);
+  assert.match(ammuRoute[1].label, /ammo crate 1\/4/);
+
+  const cornerRoute = buildMissionRoute(pizzaCorner, 1);
+  assert.equal(cornerRoute[0].key, 'pizzacorner');
+  assert.equal(cornerRoute.filter((stop) => stop.kind === 'dropoff').length, 4);
+
+  const depotRoute = buildMissionRoute(depot, 1);
+  assert.equal(depotRoute[0].key, 'depot');
+  assert.equal(depotRoute.filter((stop) => stop.kind === 'dropoff').length, 5);
+  assert.equal(new Set(depotRoute.map((stop) => stop.id)).size, 6);
+});
+
+test('stopping a mission clears its route and allows a fresh job to start', () => {
+  const events = [];
+  const controllerManager = {
+    activeMode: 'car',
+    getActiveEntity: () => ({ position: { x: 0, z: 0 } }),
+    teleportActiveTo: () => {}
+  };
+  const system = createMissionSystem({ controllerManager, onEvent: (type, event) => events.push({ type, ...event }) });
+  assert.equal(system.start('taxi-fares', 0), true);
+  assert.equal(system.activeMissionId, 'taxi-fares');
+  assert.equal(system.getRoutePoints().length, 1);
+  system.stop();
+  assert.equal(system.activeMissionId, null);
+  assert.equal(system.getRoutePoints().length, 0);
+  assert.equal(system.start('ammu-nation-run', 0), true);
+  assert.equal(system.activeMissionId, 'ammu-nation-run');
 });

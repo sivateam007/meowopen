@@ -33,7 +33,12 @@ const DESTINATION_NAMES = {
   flatiron: 'Flatiron Building',
   centralpark: 'Central Park',
   chrysler: 'Chrysler Building',
-  owtc: 'One World Trade Center'
+  owtc: 'One World Trade Center',
+  ammunation: 'Ammu-Nation',
+  pizzacorner: 'Pizza Corner',
+  depot: '24/7 Depot',
+  hospital: 'Midtown Hospital',
+  precinct: 'Midtown Precinct'
 };
 
 const DELIVERY_SPOTS = ['empire', 'timessq', 'bryant', 'grandcentral', 'owtc', 'flatiron'];
@@ -120,6 +125,72 @@ export const MISSIONS = [
     stops: ['centralpark', 'chrysler', 'owtc'],
     reward: 1200,
     description: 'Photograph the city from above, then land at the next three landmarks.'
+  },
+  {
+    id: 'ammu-nation-run',
+    name: 'Ammu-Nation Run',
+    type: 'delivery',
+    requiresMode: null,
+    pickupKey: 'ammunation',
+    pickupName: 'Ammu-Nation',
+    pickupLabel: 'Collect the ammo crate from Ammu-Nation',
+    deliveries: 4,
+    spots: ['henge', 'empire', 'chrysler', 'grandcentral'],
+    cargo: 'ammo crate',
+    pickupId: 'ammu-pickup',
+    dropoffId: 'ammu-dropoff',
+    reward: 1250,
+    description: 'Collect an ammo crate from Ammu-Nation, then deliver it to four locked-down buyers.'
+  },
+  {
+    id: 'pizza-corner-rush',
+    name: 'Pizza Corner Rush',
+    type: 'delivery',
+    requiresMode: null,
+    pickupKey: 'pizzacorner',
+    pickupName: 'Pizza Corner',
+    pickupLabel: 'Grab the hot slices from Pizza Corner',
+    deliveries: 4,
+    spots: ['flatiron', 'bryant', 'timessq', 'empire'],
+    cargo: 'pizza box',
+    pickupId: 'corner-pickup',
+    dropoffId: 'corner-dropoff',
+    reward: 950,
+    description: 'Race four rush-hour pizza orders out of the new Pizza Corner.'
+  },
+  {
+    id: 'depot-supply-run',
+    name: '24/7 Supply Run',
+    type: 'delivery',
+    requiresMode: null,
+    pickupKey: 'depot',
+    pickupName: '24/7 Depot',
+    pickupLabel: 'Load the supply crates at the 24/7 Depot',
+    deliveries: 5,
+    spots: ['owtc', 'centralpark', 'bryant', 'chrysler', 'flatiron'],
+    cargo: 'supply crate',
+    pickupId: 'depot-pickup',
+    dropoffId: 'depot-dropoff',
+    reward: 1450,
+    description: 'Keep the city stocked: five supply drops from the 24/7 Depot.'
+  },
+  {
+    id: 'vigilante-patrol',
+    name: 'Vigilante Patrol',
+    type: 'waypoints',
+    requiresMode: 'car',
+    stops: ['precinct', 'empire', 'timessq', 'bryant', 'owtc'],
+    reward: 1600,
+    description: 'Roll out from the precinct and answer five emergency calls across Manhattan.'
+  },
+  {
+    id: 'paramedic-rescue',
+    name: 'Paramedic Rescue',
+    type: 'waypoints',
+    requiresMode: 'car',
+    stops: ['hospital', 'grandcentral', 'centralpark', 'owtc'],
+    reward: 1350,
+    description: 'Pick up the emergency team and race four patients to Midtown Hospital.'
   }
 ];
 
@@ -137,32 +208,40 @@ const stopLabel = (kind, name) => {
 export function buildMissionRoute(mission, level = 1) {
   if (!mission) return [];
   if (mission.type === 'delivery') {
-    const corner = PIZZA_CORNERS[(Math.max(1, level) - 1) % PIZZA_CORNERS.length];
-    const shifted = DELIVERY_SPOTS.filter((key) => key !== corner.key)
-      .slice((Math.max(0, level - 1)) % DELIVERY_SPOTS.length)
-      .concat(DELIVERY_SPOTS);
+    // Classic pizzas rotate through the counters, while named side jobs can pick their own store and
+    // destination list. Keeping the same route shape means every existing delivery/HUD rule works.
+    const usesPizzaRotation = !mission.pickupKey;
+    const corner = usesPizzaRotation
+      ? PIZZA_CORNERS[(Math.max(1, level) - 1) % PIZZA_CORNERS.length]
+      : { key: mission.pickupKey, name: mission.pickupName || DESTINATION_NAMES[mission.pickupKey] || mission.pickupKey };
+    const sourceSpots = mission.spots || DELIVERY_SPOTS;
+    const pickupKey = corner.key;
+    const pending = sourceSpots.filter((key) => key !== pickupKey);
+    const shift = usesPizzaRotation ? (Math.max(0, level - 1)) % Math.max(1, pending.length) : 0;
+    const shifted = pending.slice(shift).concat(pending);
     const route = [{
-      id: 'pizza-pickup',
-      key: corner.key,
+      id: mission.pickupId || 'pizza-pickup',
+      key: pickupKey,
       name: corner.name,
       kind: 'pickup',
-      label: 'Pick up the pizza order'
+      label: mission.pickupLabel || 'Pick up the pizza order'
     }];
     const count = Math.max(1, mission.deliveries ?? 5);
+    const cargoPrefix = mission.cargo || 'Delivery';
     let added = 0;
     for (let i = 0; added < count && i < shifted.length; i++) {
       const key = shifted[i];
-      if (key === corner.key) continue;
+      if (key === pickupKey) continue;
       added++;
       const name = DESTINATION_NAMES[key] || key;
       route.push({
-        id: `pizza-dropoff-${added}`,
+        id: `${mission.dropoffId || 'pizza-dropoff'}-${added}`,
         key,
         name,
         kind: 'dropoff',
         job: added,
         jobTotal: count,
-        label: `Delivery ${added}/${count} · Deliver to ${name}`
+        label: `${cargoPrefix} ${added}/${count} · Deliver to ${name}`
       });
     }
     return route;

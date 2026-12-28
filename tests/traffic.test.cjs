@@ -437,3 +437,25 @@ test('drivers stop short of someone lying in their way, not of someone off to th
   fallen[0].x = 0; fallen[0].z = -10; // behind it
   assert.equal(fallenGap(car), Infinity);
 });
+
+test('city traffic favours both left and right turns over driving straight on', () => {
+  const context = {
+    weights: [],
+    nearestLane: () => 0,
+    Math: { random: () => 0.5, abs: Math.abs },
+  };
+  const chooseMove = trafficFunction('chooseMove', context);
+  const to = { lanes: [0, 1] };
+  const edge = { len: 100, moves: [
+    { turn: 'S', to, out: [0] },
+    { turn: 'L', to, out: [0] },
+    { turn: 'R', to, out: [0] },
+  ] };
+  for (const random of [0.25, 0.5, 0.75]) {
+    context.Math.random = () => random;
+    chooseMove({ edge, lane: 0, s: 100 }, false);
+    const [straight, left, right] = context.weights;
+    assert.ok(left > straight, `left turn weight ${left} should beat straight ${straight}`);
+    assert.ok(right > straight, `right turn weight ${right} should beat straight ${straight}`);
+  }
+});

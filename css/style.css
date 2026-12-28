@@ -659,6 +659,9 @@ body.hud-minimized .icon-show {
 }
 .mission-open:hover,
 .mission-open.is-open { background: rgba(255, 207, 68, 0.18); color: #ffe08d; }
+.mission-stop { border-color: rgba(255, 107, 94, 0.5); color: #ff9a91; }
+.mission-stop:hover:not(:disabled) { background: rgba(255, 80, 64, 0.2); color: #ffd0ca; }
+.mission-stop:disabled { cursor: default; opacity: 0.38; }
 .mission-popover { width: min(340px, calc(100vw - 16px)); }
 .mission-item {
   flex-direction: column;
@@ -670,6 +673,23 @@ body.hud-minimized .icon-show {
 .mission-item .pop-name { font-weight: 650; }
 .mission-item .pop-sub { white-space: normal; line-height: 1.35; }
 .mission-item.active .pop-sub { color: rgba(0, 0, 0, 0.65); }
+.mission-progress {
+  width: min(260px, 100%);
+  height: 3px;
+  margin-top: 3px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.14);
+  pointer-events: none;
+  overflow: hidden;
+}
+.mission-progress > span {
+  display: block;
+  width: 0;
+  height: 100%;
+  border-radius: inherit;
+  background: linear-gradient(90deg, #ffb63d, #ffe27a);
+  transition: width 180ms ease;
+}
 
 /* ------------------------------------------------------------------------------------------------------------------
    Bottom left: NYC street-name signs over the GPS radar

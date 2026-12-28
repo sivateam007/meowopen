@@ -893,15 +893,16 @@ function createTrafficSystem(scene, sidewalks, obstacles, signalIntersections) {
     return stopAt(v, d);
   }
 
-  // Mostly straight on, sometimes a turn (buses keep to wide roads). Routes don't follow the camera;
-  // distant vehicles are recycled instead. With `fromLane`, only moves the current lane allows.
+  // Turn-heavy GTA-style city driving: both left and right junctions are common, while buses prefer
+  // wide roads. Routes don't follow the camera; distant vehicles are recycled instead. With
+  // `fromLane`, only moves the current lane allows.
   const weights = [];
   function chooseMove(v, fromLane) {
     const e = v.edge;
     let total = 0;
     for (let k = 0; k < e.moves.length; k++) {
       const m = e.moves[k];
-      let w = m.turn === 'S' ? (v.bus ? 8 : 3) : 1;
+      let w = m.turn === 'S' ? (v.bus ? 6 : 1.45) : (v.bus ? 1.1 : 2.2);
       if (v.bus && m.turn !== 'S' && m.to.lanes.length < 2) w *= 0.05;
       if (fromLane) {
         if (m.out[v.lane] < 0) w = 0;
