@@ -913,7 +913,6 @@ async function initApp() {
     return { waiting, seated, marker, ring, pointer, ringMaterial, beam: beam.material, discMaterial: disc.material };
   }
   const missionActors = createMissionActors();
-  let lastTaxiFareSignature = '';
 
   function updateMissionActors(elapsed) {
     const id = missionSystem.activeMissionId;
@@ -925,7 +924,6 @@ async function initApp() {
       missionActors.marker.visible = false;
       missionActors.waiting.visible = false;
       missionActors.seated.visible = false;
-      lastTaxiFareSignature = '';
       return;
     }
 
@@ -935,9 +933,9 @@ async function initApp() {
     for (const material of [missionActors.ringMaterial, missionActors.beam, missionActors.discMaterial]) {
       if (material.color) material.color.setHex(color);
     }
-    missionActors.ringMaterial.color.setHex(color);
     missionActors.marker.visible = true;
-    missionActors.marker.position.set(target.x, controllerManager.getActiveEntity()?.position?.y ?? 0, target.z);
+    const markerY = target.y ?? 0.2;
+    missionActors.marker.position.set(target.x, markerY, target.z);
     missionActors.marker.rotation.y = elapsed * 0.45;
     missionActors.ring.scale.setScalar(1 + Math.sin(elapsed * 3.4) * 0.055);
     missionActors.pointer.position.y = 6.5 + Math.sin(elapsed * 2.6) * 0.5;
@@ -948,7 +946,7 @@ async function initApp() {
     if (waitingAtPickup) {
       const ent = controllerManager.getActiveEntity();
       const face = ent?.position ? Math.atan2(ent.position.x - target.x, ent.position.z - target.z) : Math.PI;
-      missionActors.waiting.position.set(target.x + 1.6, ent?.position?.y ?? 0, target.z + 1.2);
+      missionActors.waiting.position.set(target.x + 1.6, markerY, target.z + 1.2);
       missionActors.waiting.rotation.y = face;
       missionActors.waiting.updateMatrixWorld(true);
     }
@@ -959,20 +957,6 @@ async function initApp() {
       const car = controllerManager.getActiveEntity();
       if (car?.mesh && missionActors.seated.parent !== car.mesh) car.mesh.add(missionActors.seated);
       missionActors.seated.updateMatrixWorld(true);
-    }
-
-    // Capture each pickup/drop-off transition once so the HUD explains the hand-off.
-    if (taxi) {
-      const signature = `${target.fare}:${target.kind}`;
-      if (signature !== lastTaxiFareSignature) {
-        const first = !lastTaxiFareSignature;
-        lastTaxiFareSignature = signature;
-        if (!first) {
-          showMissionToast(target.kind === 'pickup'
-            ? `Fare ${target.fare}/${target.fareTotal} is waiting — stop to pick them up`
-            : `Fare ${target.fare}/${target.fareTotal} aboard — drive to ${target.name}`);
-        }
-      }
     }
   }
 
