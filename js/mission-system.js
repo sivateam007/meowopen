@@ -38,25 +38,35 @@ const DESTINATION_NAMES = {
 
 const DELIVERY_SPOTS = ['empire', 'timessq', 'bryant', 'grandcentral', 'owtc', 'flatiron'];
 
+// GTA-style fare queue: every job has its own pickup and destination. Keeping the jobs fixed per
+// route also guarantees a clean passenger hand-off at every drop-off.
+export const TAXI_FARES = [
+  { pickup: 'timessq', dropoff: 'bryant' },
+  { pickup: 'grandcentral', dropoff: 'empire' },
+  { pickup: 'chrysler', dropoff: 'henge' },
+  { pickup: 'bryant', dropoff: 'timessq' },
+  { pickup: 'empire', dropoff: 'flatiron' }
+];
+
 export const MISSIONS = [
   {
     id: 'pizza-delivery',
     name: 'Pizza Delivery',
     type: 'delivery',
     requiresMode: null,
-    deliveries: 3,
-    reward: 500,
-    description: 'Pick up three hot pies at a Pizza Corner, then drop them off around Manhattan.'
+    deliveries: 5,
+    reward: 900,
+    description: 'Pick up the pizzas, then run five hot drop-offs before they go cold.'
   },
   {
     id: 'taxi-fares',
-    name: 'Taxi Fares',
-    type: 'waypoints',
+    name: 'Taxi Driver',
+    type: 'taxi',
     requiresMode: 'car',
     vehicle: 'taxi',
-    stops: ['bryant', 'grandcentral', 'henge'],
-    reward: 800,
-    description: 'Drive your cab between the three fare stops.'
+    fareJobs: TAXI_FARES,
+    reward: 1500,
+    description: 'Work five fares: collect each passenger, then drive them to their destination.'
   },
   {
     id: 'package-delivery',
@@ -132,18 +142,52 @@ export function buildMissionRoute(mission, level = 1) {
       .slice((Math.max(0, level - 1)) % DELIVERY_SPOTS.length)
       .concat(DELIVERY_SPOTS);
     const route = [{
+      id: 'pizza-pickup',
       key: corner.key,
       name: corner.name,
       kind: 'pickup',
-      label: stopLabel('pickup', corner.name)
+      label: 'Pick up the pizza order'
     }];
-    const count = Math.max(1, mission.deliveries ?? 3);
-    for (let i = 0; i < count; i++) {
-      const key = shifted[i % shifted.length];
+    const count = Math.max(1, mission.deliveries ?? 5);
+    let added = 0;
+    for (let i = 0; added < count && i < shifted.length; i++) {
+      const key = shifted[i];
       if (key === corner.key) continue;
+      added++;
       const name = DESTINATION_NAMES[key] || key;
-      route.push({ key, name, kind: 'dropoff', label: stopLabel('dropoff', name) });
+      route.push({
+        id: `pizza-dropoff-${added}`,
+        key,
+        name,
+        kind: 'dropoff',
+        job: added,
+        jobTotal: count,
+        label: `Delivery ${added}/${count} · Deliver to ${name}`
+      });
     }
+    return route;
+  }
+  if (mission.type === 'taxi') {
+    const jobs = mission.fareJobs || [];
+    const total = jobs.length;
+    const route = [];
+    jobs.forEach((job, index) => {
+      const fare = index + 1;
+      for (const [kind, key] of [['pickup', job.pickup], ['dropoff', job.dropoff]]) {
+        const name = DESTINATION_NAMES[key] || key;
+        route.push({
+          id: `taxi-fare-${fare}-${kind}`,
+          key,
+          name,
+          kind,
+          fare,
+          fareTotal: total,
+          label: kind === 'pickup'
+            ? `Fare ${fare}/${total} · Pick up the passenger at ${name}`
+            : `Fare ${fare}/${total} · Take the passenger to ${name}`
+        });
+      }
+    });
     return route;
   }
   if (mission.type === 'waypoints' || mission.type === 'point2point') {
@@ -171,10 +215,14 @@ export function missionProgress(mission, state, ctx = {}) {
     return { total: 1, done: 0, complete: false, label };
   }
   switch (mission.type) {
-    case 'delivery': {
+    case 'delivery':
+    case 'taxi': {
       const route = ctx.route || buildMissionRoute(mission, ctx.level || 1);
-      const done = Math.min(ctx.visited ? ctx.visited.size : 0, route.length);
-      const target = route[done];
+      const visited = ctx.visited || new Set();
+      const isDone = (stop) => visited.has(stop.id) || visited.has(stop.key);
+      const firstOpen = route.findIndex((stop) => !isDone(stop));
+      const done = firstOpen < 0 ? route.length : firstOpen;
+      const target = firstOpen < 0 ? null : route[firstOpen];
       return {
         total: route.length,
         done,
@@ -216,6 +264,8 @@ export function createMissionSystem({ controllerManager, onEvent, initialLevel =
   const events = (...args) => onEvent?.(...args);
 
   const mission = (id) => MISSIONS.find((m) => m.id === id);
+  // Route ids keep repeated landmarks distinct (a cab may revisit Grand Central for a new fare).
+  const isVisited = (stop, set = visited) => set.has(stop.id) || set.has(stop.key);
 
   function playerState() {
     const ent = controllerManager && controllerManager.getActiveEntity ? controllerManager.getActiveEntity() : null;
@@ -238,7 +288,7 @@ export function createMissionSystem({ controllerManager, onEvent, initialLevel =
     const m = mission(id);
     if (!m || activeId) return false;
     const first = firstPoint(m);
-    if (options.teleport !== false && first && controllerManager && controllerManager.teleportActiveTo) {
+    if (options.teleport === true && first && controllerManager && controllerManager.teleportActiveTo) {
       controllerManager.teleportActiveTo(first.x, first.z, first.heading ?? 0);
     }
     activeId = id;
@@ -282,10 +332,11 @@ export function createMissionSystem({ controllerManager, onEvent, initialLevel =
     // mission cannot be progressed from the wrong vehicle.
     const modeReady = !m.requiresMode || controllerManager?.activeMode === m.requiresMode;
     if (modeReady && state && activeRoute.length && m.type !== 'race') {
-      const target = activeRoute.find((stop) => !visited.has(stop.key));
+      const target = activeRoute.find((stop) => !isVisited(stop));
       const targetPoint = target ? point(target.key) : null;
       if (target && targetPoint && dist(state, targetPoint) <= STOP_RADIUS) {
-        visited.add(target.key);
+        visited.add(target.id || target.key);
+        events('missionStop', { mission: m, level, stop: target });
       }
     }
 
@@ -323,11 +374,11 @@ export function createMissionSystem({ controllerManager, onEvent, initialLevel =
 
   function getTargetPoint() {
     if (activeId && activeRoute.length) {
-      const stop = activeRoute.find((item) => !visited.has(item.key));
+      const stop = activeRoute.find((item) => !isVisited(item));
       if (!stop) return null;
       const p = point(stop.key);
       if (!p) return null;
-      return { ...p, label: stop.label, name: stop.name, kind: stop.kind };
+      return { ...p, ...stop };
     }
     const m = activeId ? mission(activeId) : null;
     if (!m) return null;
@@ -338,20 +389,12 @@ export function createMissionSystem({ controllerManager, onEvent, initialLevel =
     return null;
   }
 
-  // The map draws a guide route to every remaining stop, not just the first one.
+  // GTA-style GPS: one leg at a time. The radar follows the current fare/cargo target instead of
+  // pre-drawing the whole future list, then reroutes the instant that stop is completed.
   function getRoutePoints() {
     if (!activeId) return [];
-    const route = activeRoute.length ? activeRoute : [];
-    const remaining = route.filter((stop) => !visited.has(stop.key)).map((stop) => {
-      const p = point(stop.key);
-      return p ? { ...p, label: stop.label, name: stop.name, kind: stop.kind } : null;
-    }).filter(Boolean);
-    if (remaining.length) return remaining;
-    if (mission(activeId)?.type === 'race') {
-      const target = getTargetPoint();
-      return target ? [target] : [];
-    }
-    return [];
+    const target = getTargetPoint();
+    return target ? [target] : [];
   }
 
   return {

@@ -40,9 +40,21 @@ test('pizza missions rotate through multiple corners and include several drop-of
   const first = buildMissionRoute(MISSIONS[0], 1);
   const second = buildMissionRoute(MISSIONS[0], 2);
   assert.equal(first[0].kind, 'pickup');
-  assert.equal(first.filter((s) => s.kind === 'dropoff').length, 3);
+  assert.equal(first.filter((s) => s.kind === 'dropoff').length, 5);
   assert.notEqual(first[0].key, second[0].key, 'a new campaign level starts at another pizza counter');
-  assert.equal(first.length, 4);
+  assert.equal(first.length, 6);
+});
+
+test('taxi driver runs five passenger jobs with a pickup and drop-off each', () => {
+  const taxi = MISSIONS.find((mission) => mission.id === 'taxi-fares');
+  const route = buildMissionRoute(taxi, 1);
+  assert.equal(taxi.type, 'taxi');
+  assert.equal(route.length, 10);
+  assert.equal(route.filter((stop) => stop.kind === 'pickup').length, 5);
+  assert.equal(route.filter((stop) => stop.kind === 'dropoff').length, 5);
+  assert.match(route[0].label, /Fare 1\/5 · Pick up the passenger/);
+  assert.match(route[1].label, /Fare 1\/5 · Take the passenger/);
+  assert.equal(new Set(route.map((stop) => stop.id)).size, 10, 'revisited landmarks still have unique stops');
 });
 
 test('ordered delivery progress reports the current pickup or drop-off', () => {
@@ -115,8 +127,7 @@ test('the mission system starts, tracks the ordered route and chains missions', 
 
   system.start('pizza-delivery', 0);
   assert.equal(events[events.length - 1].type, 'missionStart');
-  assert.equal(teleports.length, 1, 'the first stop is used as the arrival point');
-  assert.ok(Math.abs(teleports[0][0] - 4) < 1e-6, 'arrives at the first pizza counter');
+  assert.equal(teleports.length, 0, 'the player drives to the first stop instead of being teleported onto it');
 
   const route = buildMissionRoute(MISSIONS[0], 1);
   for (const stop of route) {
@@ -127,17 +138,20 @@ test('the mission system starts, tracks the ordered route and chains missions', 
   const completes = events.filter((e) => e.type === 'missionComplete');
   assert.equal(completes.length, 1);
   assert.equal(completes[0].mission.id, 'pizza-delivery');
-  assert.equal(completes[0].reward, 500);
+  assert.equal(completes[0].reward, 900);
   assert.equal(system.activeMissionId, 'taxi-fares', 'the next mission starts automatically');
 
-  // taxi-fares requires car mode; the first stop is Bryant Park.
+  // taxi-fares requires car mode and begins at the first fare's pickup.
   mode = 'car';
-  position = at('bryant');
+  const taxiRoute = buildMissionRoute(MISSIONS.find((mission) => mission.id === 'taxi-fares'), 1);
+  position = at(taxiRoute[0].key);
   system.update(0);
   const lastProgress = events.filter((e) => e.type === 'missionProgress').pop();
   assert.equal(lastProgress.mission.id, 'taxi-fares');
   assert.equal(lastProgress.done, 1);
-  assert.equal(lastProgress.total, 3);
+  assert.equal(lastProgress.total, 10);
+  assert.equal(system.getRoutePoints().length, 1, 'the guide follows only the current fare leg');
+  assert.equal(system.getRoutePoints()[0].kind, 'dropoff');
 });
 
 test('completing the whole campaign raises the experienced-route level', () => {

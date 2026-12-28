@@ -768,6 +768,17 @@ async function initApp() {
         missionStatus = `Lv ${event.level} · ${event.mission.name} — go!`;
       } else if (type === 'missionProgress') {
         missionStatus = `Lv ${event.level} · ${event.mission.name} — ${event.label}`;
+      } else if (type === 'missionStop') {
+        const stop = event.stop;
+        if (event.mission.type === 'taxi') {
+          showMissionToast(stop.kind === 'pickup'
+            ? `Passenger aboard — fare ${stop.fare}/${stop.fareTotal}`
+            : `Passenger dropped off — $${Math.round(event.mission.reward / event.mission.fareJobs.length / 100)} tip`);
+        } else if (stop.kind === 'pickup') {
+          showMissionToast(`${event.mission.name}: order collected`);
+        } else if (stop.kind === 'dropoff') {
+          showMissionToast(`${event.mission.name}: ${stop.job}/${stop.jobTotal} delivered`);
+        }
       } else if (type === 'missionComplete') {
         showMissionToast(`Mission complete: ${event.mission.name}! Reward: $${(event.reward / 100).toFixed(2)}`);
         missionStatus = 'Missions: none';
@@ -821,6 +832,150 @@ async function initApp() {
       startMission(MISSIONS.find((mission) => mission.id === button.dataset.quickMission));
     });
   });
+  // GTA-style mission props: a pulsing roadside beacon for the current leg, a passenger waiting at
+  // every taxi pickup, and a visibly seated fare while that passenger is being driven.
+  function createMissionActors() {
+    const box = (w, h, d, material, x = 0, y = 0, z = 0) => {
+      const mesh = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), material);
+      mesh.position.set(x, y, z);
+      mesh.castShadow = true;
+      return mesh;
+    };
+    const sphere = (radius, material, x = 0, y = 0, z = 0) => {
+      const mesh = new THREE.Mesh(new THREE.SphereGeometry(radius, 12, 8), material);
+      mesh.position.set(x, y, z);
+      mesh.castShadow = true;
+      return mesh;
+    };
+    const skin = new THREE.MeshStandardMaterial({ color: 0xc98b63, roughness: 0.85 });
+    const jacket = new THREE.MeshStandardMaterial({ color: 0x2457b8, roughness: 0.9 });
+    const trousers = new THREE.MeshStandardMaterial({ color: 0x202633, roughness: 0.95 });
+    const shoes = new THREE.MeshStandardMaterial({ color: 0x151515, roughness: 0.8 });
+    const hair = new THREE.MeshStandardMaterial({ color: 0x24170e, roughness: 1 });
+
+    const waiting = new THREE.Group();
+    waiting.name = 'TaxiFareWaiting';
+    waiting.add(box(0.42, 0.52, 0.24, jacket, 0, 1.18, 0));
+    waiting.add(box(0.145, 0.72, 0.16, trousers, -0.11, 0.52, 0));
+    waiting.add(box(0.145, 0.72, 0.16, trousers, 0.11, 0.52, 0));
+    waiting.add(box(0.16, 0.09, 0.26, shoes, -0.11, 0.14, 0.04));
+    waiting.add(box(0.16, 0.09, 0.26, shoes, 0.11, 0.14, 0.04));
+    waiting.add(box(0.11, 0.45, 0.13, jacket, -0.28, 1.13, 0));
+    waiting.add(box(0.11, 0.45, 0.13, jacket, 0.28, 1.13, 0));
+    waiting.add(sphere(0.165, skin, 0, 1.62, 0));
+    waiting.add(sphere(0.17, hair, 0, 1.67, -0.03));
+    waiting.add(box(0.33, 0.08, 0.25, hair, 0, 1.76, -0.02));
+    waiting.visible = false;
+    scene.add(waiting);
+
+    // Seated fare in the rear of the cab. Positioned behind the driver so it reads through the
+    // rear and side glass while the player is in the taxi's special camera.
+    const seated = new THREE.Group();
+    seated.name = 'TaxiFareOnBoard';
+    seated.add(box(0.4, 0.44, 0.22, jacket, 0, 0.3, 0));
+    seated.add(box(0.11, 0.36, 0.12, jacket, -0.245, 0.28, 0.12));
+    seated.add(box(0.11, 0.36, 0.12, jacket, 0.245, 0.28, 0.12));
+    seated.add(sphere(0.15, skin, 0, 0.66, 0));
+    seated.add(sphere(0.155, hair, 0, 0.7, -0.025));
+    seated.position.set(0.34, 0.72, -0.58);
+    seated.visible = false;
+
+    const marker = new THREE.Group();
+    marker.name = 'MissionLegMarker';
+    const ringMaterial = new THREE.MeshBasicMaterial({ color: 0xffcc33, transparent: true, opacity: 0.9, depthWrite: false });
+    const ring = new THREE.Mesh(new THREE.TorusGeometry(3.2, 0.12, 8, 48), ringMaterial);
+    ring.rotation.x = -Math.PI / 2;
+    ring.position.y = 0.06;
+    marker.add(ring);
+    const disc = new THREE.Mesh(
+      new THREE.CircleGeometry(3.15, 40),
+      new THREE.MeshBasicMaterial({ color: 0xffcc33, transparent: true, opacity: 0.12, depthWrite: false, side: THREE.DoubleSide })
+    );
+    disc.rotation.x = -Math.PI / 2;
+    disc.position.y = 0.03;
+    marker.add(disc);
+    const beam = new THREE.Mesh(
+      new THREE.CylinderGeometry(2.1, 2.8, 22, 24, 1, true),
+      new THREE.MeshBasicMaterial({ color: 0xffcc33, transparent: true, opacity: 0.1, depthWrite: false, side: THREE.DoubleSide })
+    );
+    beam.position.y = 11;
+    marker.add(beam);
+    const pointer = new THREE.Mesh(
+      new THREE.ConeGeometry(0.7, 1.5, 4),
+      new THREE.MeshBasicMaterial({ color: 0xffe066 })
+    );
+    pointer.rotation.x = Math.PI;
+    pointer.position.y = 6.5;
+    marker.add(pointer);
+    marker.visible = false;
+    scene.add(marker);
+
+    return { waiting, seated, marker, ring, pointer, ringMaterial, beam: beam.material, discMaterial: disc.material };
+  }
+  const missionActors = createMissionActors();
+  let lastTaxiFareSignature = '';
+
+  function updateMissionActors(elapsed) {
+    const id = missionSystem.activeMissionId;
+    const target = id ? missionSystem.getTargetPoint() : null;
+    const taxi = id === 'taxi-fares';
+    const mode = controllerManager.activeMode;
+
+    if (!target) {
+      missionActors.marker.visible = false;
+      missionActors.waiting.visible = false;
+      missionActors.seated.visible = false;
+      lastTaxiFareSignature = '';
+      return;
+    }
+
+    // Amber for a collection, green for the delivery/drop-off leg.
+    const pickingUp = target.kind === 'pickup';
+    const color = pickingUp ? 0xffcc33 : 0x35e0a1;
+    for (const material of [missionActors.ringMaterial, missionActors.beam, missionActors.discMaterial]) {
+      if (material.color) material.color.setHex(color);
+    }
+    missionActors.ringMaterial.color.setHex(color);
+    missionActors.marker.visible = true;
+    missionActors.marker.position.set(target.x, controllerManager.getActiveEntity()?.position?.y ?? 0, target.z);
+    missionActors.marker.rotation.y = elapsed * 0.45;
+    missionActors.ring.scale.setScalar(1 + Math.sin(elapsed * 3.4) * 0.055);
+    missionActors.pointer.position.y = 6.5 + Math.sin(elapsed * 2.6) * 0.5;
+    missionActors.marker.updateMatrixWorld(true);
+
+    const waitingAtPickup = taxi && target.kind === 'pickup';
+    missionActors.waiting.visible = waitingAtPickup;
+    if (waitingAtPickup) {
+      const ent = controllerManager.getActiveEntity();
+      const face = ent?.position ? Math.atan2(ent.position.x - target.x, ent.position.z - target.z) : Math.PI;
+      missionActors.waiting.position.set(target.x + 1.6, ent?.position?.y ?? 0, target.z + 1.2);
+      missionActors.waiting.rotation.y = face;
+      missionActors.waiting.updateMatrixWorld(true);
+    }
+
+    const fareAboard = taxi && target.kind === 'dropoff';
+    missionActors.seated.visible = fareAboard && mode === 'car';
+    if (fareAboard) {
+      const car = controllerManager.getActiveEntity();
+      if (car?.mesh && missionActors.seated.parent !== car.mesh) car.mesh.add(missionActors.seated);
+      missionActors.seated.updateMatrixWorld(true);
+    }
+
+    // Capture each pickup/drop-off transition once so the HUD explains the hand-off.
+    if (taxi) {
+      const signature = `${target.fare}:${target.kind}`;
+      if (signature !== lastTaxiFareSignature) {
+        const first = !lastTaxiFareSignature;
+        lastTaxiFareSignature = signature;
+        if (!first) {
+          showMissionToast(target.kind === 'pickup'
+            ? `Fare ${target.fare}/${target.fareTotal} is waiting — stop to pick them up`
+            : `Fare ${target.fare}/${target.fareTotal} aboard — drive to ${target.name}`);
+        }
+      }
+    }
+  }
+
   // Start the first mission without teleporting so the player keeps their current/restored position.
   missionSystem.start('pizza-delivery', 0, { teleport: false });
   mapSystem.missionSystem = missionSystem;
@@ -1059,6 +1214,7 @@ async function initApp() {
     gamepadControls.update(dt);
     controllerManager.update(dt, elapsed, cameraSystem.initialized ? cameraSystem.currentPos : null);
     missionSystem.update(elapsed);
+    updateMissionActors(elapsed);
     wantedSystem.update(elapsed);
     const weaponPickup = checkWeaponPickups();
     if (weaponPickup) {
