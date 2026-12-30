@@ -5,7 +5,7 @@
 import { TELEPORT_LOCATIONS } from './city-config.js';
 
 // Pistol pickup points (city landmark corners).
-export const WEAPON_PICKUPS = ['empire', 'bryant', 'henge'];
+export const WEAPON_PICKUPS = ['empire', 'bryant', 'henge', 'ammunation'];
 // Health/armor pickups.
 export const HEALTH_PICKUPS = ['timessq', 'grandcentral', 'flatiron'];
 

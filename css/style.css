@@ -1497,6 +1497,20 @@ body.touch-enabled .mode-label { display: block; font-size: 10px; }
 body.touch-enabled .mode-btn { width: 62px; height: 48px; padding: 0; flex-direction: column; justify-content: center; gap: 3px; }
 body.touch-enabled .hud-bottom-right { top: calc(max(var(--edge), env(safe-area-inset-top)) + 62px); right: max(var(--edge), env(safe-area-inset-right)); bottom: auto; }
 body.touch-enabled .cluster { width: 230px; }
+/* Keep a compact speedometer on phones: the player name rails are less useful than live speed. */
+body.touch-enabled .gauge {
+  display: block;
+  padding: 8px 14px 10px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+}
+body.touch-enabled .gauge-top { display: none; }
+body.touch-enabled .gauge-speed {
+  justify-content: center;
+  margin-top: 0;
+}
+body.touch-enabled #hud-speed { font-size: 34px; }
+body.touch-enabled .gauge-unit { font-size: 10px; }
+body.touch-enabled .gauge-meter { margin-top: 6px; }
 body.touch-enabled .camera-switch { border: 0; }
 body.touch-enabled .camera-switch .icon-btn { width: 44px; height: 44px; }
 body.touch-enabled .hud-bottom-left { left: max(var(--edge), env(safe-area-inset-left)); bottom: calc(max(var(--edge), env(safe-area-inset-bottom)) + 254px); max-width: calc(100% - 2 * var(--edge)); }

@@ -787,7 +787,7 @@ async function initApp() {
           : 'Get out';
     vehicleActionLabel.textContent = label;
     vehicleActionBtn.title = mode === 'person'
-      ? 'Steal a nearby car or motorbike [E]'
+      ? 'Steal a nearby car, bus, or motorbike [E]'
       : 'Get out and continue on foot [E]';
   }
   function syncVehicleButtons() {
@@ -816,7 +816,7 @@ async function initApp() {
         }
       }
       if (stolenCar) adoptStolenVehicle(stolenCar);
-      else showMissionToast('No car or motorbike nearby — walk closer.');
+      else showMissionToast('No car, bus, or motorbike nearby — walk closer.');
     });
   }
   vehicleButtons.forEach((btn) => {
@@ -913,6 +913,10 @@ async function initApp() {
       } else if (type === 'missionComplete') {
         renderMissionProgress(1, 1);
         showMissionToast(`Mission complete: ${event.mission.name}! Reward: $${(event.reward / 100).toFixed(2)}`);
+        if (event.mission.rewardWeapon) {
+          armed = true;
+          showMissionToast('Ammu-Nation bonus: pistol equipped — press F to fire');
+        }
         missionStatus = 'Missions: none';
       } else if (type === 'missionLevelUp') {
         showMissionToast(`Level ${event.level} unlocked!`);

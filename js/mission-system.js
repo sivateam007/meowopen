@@ -143,6 +143,23 @@ export const MISSIONS = [
     description: 'Collect an ammo crate from Ammu-Nation, then deliver it to four locked-down buyers.'
   },
   {
+    id: 'ammunation-order',
+    name: 'Ammu-Nation Order',
+    type: 'delivery',
+    requiresMode: null,
+    pickupKey: 'ammunation',
+    pickupName: 'Ammu-Nation',
+    pickupLabel: 'Collect the sealed weapons case from Ammu-Nation',
+    deliveries: 5,
+    spots: ['precinct', 'chrysler', 'empire', 'henge', 'owtc', 'hospital'],
+    cargo: 'weapons case',
+    pickupId: 'gunshop-pickup',
+    dropoffId: 'gunshop-dropoff',
+    reward: 1950,
+    rewardWeapon: true,
+    description: 'Move a sealed weapons case across Manhattan and arm yourself at Ammu-Nation.'
+  },
+  {
     id: 'pizza-corner-rush',
     name: 'Pizza Corner Rush',
     type: 'delivery',
@@ -188,9 +205,50 @@ export const MISSIONS = [
     name: 'Paramedic Rescue',
     type: 'waypoints',
     requiresMode: 'car',
+    vehicle: 'ambulance',
     stops: ['hospital', 'grandcentral', 'centralpark', 'owtc'],
     reward: 1350,
     description: 'Pick up the emergency team and race four patients to Midtown Hospital.'
+  },
+  {
+    id: 'ambulance-service',
+    name: 'Ambulance Service',
+    type: 'waypoints',
+    requiresMode: 'car',
+    vehicle: 'ambulance',
+    stops: ['hospital', 'timessq', 'empire', 'chrysler', 'centralpark', 'owtc'],
+    reward: 2200,
+    description: 'Run the FDNY ambulance on a six-call emergency shift across Manhattan.'
+  },
+  {
+    id: 'firefighter-service',
+    name: 'Firefighter Service',
+    type: 'waypoints',
+    requiresMode: 'car',
+    vehicle: 'firetruck',
+    stops: ['precinct', 'chrysler', 'bryant', 'henge', 'owtc'],
+    reward: 2300,
+    description: 'Roll out the FDNY engine and answer five fire calls before the block heats up.'
+  },
+  {
+    id: 'bus-driver',
+    name: 'MTA Bus Driver',
+    type: 'waypoints',
+    requiresMode: 'car',
+    vehicle: 'bus',
+    stops: ['bryant', 'timessq', 'grandcentral', 'centralpark', 'flatiron', 'owtc'],
+    reward: 2100,
+    description: 'Pick up the blue city bus and work the cross-town route past six stops.'
+  },
+  {
+    id: 'limo-service',
+    name: 'Limo Service',
+    type: 'taxi',
+    requiresMode: 'car',
+    vehicle: 'limo',
+    fareJobs: TAXI_FARES,
+    reward: 2400,
+    description: 'Chauffeur five VIP fares in the stretch limousine.'
   }
 ];
 

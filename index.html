@@ -162,7 +162,7 @@
       <button id="btn-teleport" class="tool-btn" type="button" popovertarget="teleport-popover" title="Teleport the active player">
         <svg class="icon" aria-hidden="true"><use href="#i-pin"/></svg><span class="tool-label">Teleport</span><svg class="icon icon-sm" aria-hidden="true"><use href="#i-chevron-down"/></svg>
       </button>
-      <button id="btn-vehicle" class="tool-btn" type="button" popovertarget="vehicle-popover" title="Choose your car or motorbike [G]">
+      <button id="btn-vehicle" class="tool-btn" type="button" popovertarget="vehicle-popover" title="Choose your car, bus, or motorbike [G]">
         <svg class="icon" aria-hidden="true"><use href="#i-car"/></svg><span class="tool-label">Vehicle</span><svg class="icon icon-sm" aria-hidden="true"><use href="#i-chevron-down"/></svg>
       </button>
       <button id="btn-open-map" class="tool-btn" type="button" title="Full New York City street map [M]">
@@ -199,7 +199,7 @@
   </div>
 
   <!-- Vehicle Picker (native popover: light-dismiss & Esc) -->
-  <div id="vehicle-popover" class="popover" popover data-side="below" data-anchor="hud-toolbar" aria-label="Choose your car or motorbike">
+  <div id="vehicle-popover" class="popover" popover data-side="below" data-anchor="hud-toolbar" aria-label="Choose your car, bus, or motorbike">
     <div class="pop-title">Motorbikes</div>
     <button id="veh-city-bike" class="pop-item veh-btn" data-bike="city" type="button"><span class="pop-name">NYC Motorbike</span><span class="pop-sub">Blue frame · Throttle</span></button>
     <button id="veh-courier-bike" class="pop-item veh-btn" data-bike="courier" type="button"><span class="pop-name">Courier Motorbike</span><span class="pop-sub">Green frame · Throttle</span></button>
@@ -207,6 +207,10 @@
     <button id="veh-sanchez-bike" class="pop-item veh-btn" data-bike="sanchez" type="button"><span class="pop-name">Sanchez Dirt Bike</span><span class="pop-sub">Yellow · Off-road</span></button>
     <button id="veh-cruiser-bike" class="pop-item veh-btn" data-bike="cruiser" type="button"><span class="pop-name">Freeway Cruiser</span><span class="pop-sub">Black · Long-distance</span></button>
     <button id="veh-scooter-bike" class="pop-item veh-btn" data-bike="scooter" type="button"><span class="pop-name">Faggio Scooter</span><span class="pop-sub">Cream · City scooter</span></button>
+    <button id="veh-bati-bike" class="pop-item veh-btn" data-bike="bati" type="button"><span class="pop-name">Bati 801RR Superbike</span><span class="pop-sub">Blue/red · Track fairing</span></button>
+    <button id="veh-akuma-bike" class="pop-item veh-btn" data-bike="akuma" type="button"><span class="pop-name">Akuma Streetfighter</span><span class="pop-sub">Black · Naked street</span></button>
+    <button id="veh-pcj-bike" class="pop-item veh-btn" data-bike="pcj" type="button"><span class="pop-name">PCJ-600 Street Bike</span><span class="pop-sub">Silver · Sport tourer</span></button>
+    <button id="veh-hexer-bike" class="pop-item veh-btn" data-bike="hexer" type="button"><span class="pop-name">Hexer Chopper</span><span class="pop-sub">Burgundy · Long fork</span></button>
     <div class="pop-title pop-title-sub">Cars</div>
     <button id="veh-sedan" class="pop-item veh-btn" data-vehicle="sedan" type="button"><span class="pop-name">City Sedan</span><span class="pop-sub">Balanced · 4-door</span></button>
     <button id="veh-suv" class="pop-item veh-btn" data-vehicle="suv" type="button"><span class="pop-name">Street SUV</span><span class="pop-sub">Heavy · High ride</span></button>
@@ -214,6 +218,13 @@
     <button id="veh-pickup" class="pop-item veh-btn" data-vehicle="pickup" type="button"><span class="pop-name">Pickup Truck</span><span class="pop-sub">Utility · Rear bed</span></button>
     <button id="veh-van" class="pop-item veh-btn" data-vehicle="van" type="button"><span class="pop-name">Delivery Van</span><span class="pop-sub">Cargo · Boxy</span></button>
     <button id="veh-minivan" class="pop-item veh-btn" data-vehicle="minivan" type="button"><span class="pop-name">Family Minivan</span><span class="pop-sub">Family · 7 seats</span></button>
+    <button id="veh-sports" class="pop-item veh-btn" data-vehicle="sports" type="button"><span class="pop-name">Banshee Sports Coupe</span><span class="pop-sub">Sports · Low and fast</span></button>
+    <button id="veh-muscle" class="pop-item veh-btn" data-vehicle="muscle" type="button"><span class="pop-name">Sabre Muscle Car</span><span class="pop-sub">Muscle · American V8</span></button>
+    <button id="veh-limo" class="pop-item veh-btn" data-vehicle="limo" type="button"><span class="pop-name">Stretch Limousine</span><span class="pop-sub">Luxury · 4 doors · Long</span></button>
+    <button id="veh-police" class="pop-item veh-btn" data-vehicle="police" type="button"><span class="pop-name">NYPD Patrol Car</span><span class="pop-sub">Police · Lightbar</span></button>
+    <button id="veh-bus" class="pop-item veh-btn" data-vehicle="bus" type="button"><span class="pop-name">MTA City Bus</span><span class="pop-sub">Transit · Stealable</span></button>
+    <button id="veh-ambulance" class="pop-item veh-btn" data-vehicle="ambulance" type="button"><span class="pop-name">FDNY Ambulance</span><span class="pop-sub">Emergency · Medical</span></button>
+    <button id="veh-firetruck" class="pop-item veh-btn" data-vehicle="firetruck" type="button"><span class="pop-name">FDNY Fire Engine</span><span class="pop-sub">Emergency · Ladder</span></button>
   </div>
 
   <div id="mission-popover" class="popover mission-popover" popover data-side="above" data-anchor="btn-missions" data-align="btn-missions" data-align-side="left" aria-label="Choose a mission">
@@ -227,6 +238,9 @@
       <button class="mission-chip" type="button" data-quick-mission="pizza-delivery" title="Start Pizza Delivery">Pizza</button>
       <button class="mission-chip" type="button" data-quick-mission="taxi-fares" title="Start Taxi Fares">Taxi</button>
       <button class="mission-chip" type="button" data-quick-mission="ammu-nation-run" title="Start Ammu-Nation Run">Ammu</button>
+      <button class="mission-chip" type="button" data-quick-mission="ambulance-service" title="Start Ambulance Service">Ambulance</button>
+      <button class="mission-chip" type="button" data-quick-mission="firefighter-service" title="Start Firefighter Service">Fire</button>
+      <button class="mission-chip" type="button" data-quick-mission="bus-driver" title="Start MTA Bus Driver">Bus</button>
       <button id="btn-missions" class="mission-open" type="button" popovertarget="mission-popover" title="Choose any mission">All missions</button>
       <button id="btn-stop-mission" class="mission-open mission-stop" type="button" title="Stop the current mission [X]" disabled>Stop</button>
     </div>
@@ -243,7 +257,7 @@
   <!-- Bottom-Center: Third-Person Mode Switcher & Controls Guide -->
   <footer class="hud hud-bottom-center">
     <div id="hud-controls-hint" class="controls-hint"></div>
-    <button id="btn-vehicle-action" class="panel vehicle-action" type="button" title="Get out or steal a nearby car or motorbike [E]">
+    <button id="btn-vehicle-action" class="panel vehicle-action" type="button" title="Get out or steal a nearby car, bus, or motorbike [E]">
       <svg class="icon" aria-hidden="true"><use href="#i-car"/></svg>
       <span id="vehicle-action-label">Steal vehicle</span>
       <kbd>E</kbd>

@@ -57,7 +57,14 @@ const VEHICLE_PAINT = {
   taxi: 0xffbe14,
   pickup: 0x7a2e22,
   van: 0xd9dee4,
-  minivan: 0x2e6b52
+  minivan: 0x2e6b52,
+  sports: 0xd9232f,
+  muscle: 0x11161d,
+  limo: 0x090b0e,
+  police: 0xf2f5f9,
+  bus: 0x0b6fb8,
+  ambulance: 0xf5f7fa,
+  firetruck: 0xd51c27
 };
 const VEHICLE_LABEL = {
   sedan: 'City Sedan',
@@ -65,17 +72,28 @@ const VEHICLE_LABEL = {
   taxi: 'NYC Yellow Taxi',
   pickup: 'Pickup Truck',
   van: 'Delivery Van',
-  minivan: 'Family Minivan'
+  minivan: 'Family Minivan',
+  sports: 'Banshee Sports Coupe',
+  muscle: 'Sabre Muscle Car',
+  limo: 'Stretch Limousine',
+  police: 'NYPD Patrol Car',
+  bus: 'MTA City Bus',
+  ambulance: 'FDNY Ambulance',
+  firetruck: 'FDNY Fire Engine'
 };
 // The bike mode uses the same road-tested bicycle physics; the frame colour distinguishes
 // the selectable City and Courier bikes without adding another drive controller.
 const BIKE_STYLES = {
-  city: { label: 'NYC Motorbike', color: 0x0078e8 },
-  courier: { label: 'Courier Motorbike', color: 0x1fa76b },
-  racing: { label: 'NRG-500 Racing Bike', color: 0xe21d2f },
-  sanchez: { label: 'Sanchez Dirt Bike', color: 0xf0b91b },
-  cruiser: { label: 'Freeway Cruiser', color: 0x20242c },
-  scooter: { label: 'Faggio Scooter', color: 0xe9e3cd }
+  city: { label: 'NYC Motorbike', color: 0x0078e8, accent: 0xe8f2ff, body: 'road' },
+  courier: { label: 'Courier Motorbike', color: 0x1fa76b, accent: 0xffd33d, body: 'road' },
+  racing: { label: 'NRG-500 Racing Bike', color: 0xe21d2f, accent: 0xf7f7f7, body: 'sport' },
+  sanchez: { label: 'Sanchez Dirt Bike', color: 0xf0b91b, accent: 0x17191d, body: 'dirt' },
+  cruiser: { label: 'Freeway Cruiser', color: 0x20242c, accent: 0x9ba4b0, body: 'cruiser' },
+  scooter: { label: 'Faggio Scooter', color: 0xe9e3cd, accent: 0x2c8fbf, body: 'scooter' },
+  bati: { label: 'Bati 801RR Superbike', color: 0x1d55c7, accent: 0xff3d2e, body: 'sport' },
+  akuma: { label: 'Akuma Streetfighter', color: 0x25272d, accent: 0x9ddc1b, body: 'street' },
+  pcj: { label: 'PCJ-600 Street Bike', color: 0xcbd2dc, accent: 0x1f4fa3, body: 'road' },
+  hexer: { label: 'Hexer Chopper', color: 0x721f1b, accent: 0xe7bd78, body: 'cruiser' }
 };
 
 function driveSpeed(speed, throttle, dt, drive) {
@@ -680,6 +698,102 @@ class ThirdPersonControllerManager {
       }
     }
 
+    // 2b. Fleet-only liveries and roof equipment. Keeping these in the shared player-car builder means a
+    // stolen bus, a mission ambulance and a selected fire engine all arrive as proper GTA-style vehicles.
+    const patchMat = (color, roughness = 0.3, metalness = 0.25) => {
+      const mat = new THREE.MeshStandardNodeMaterial({
+        color,
+        roughness,
+        metalness,
+        polygonOffset: true,
+        polygonOffsetFactor: -2,
+        polygonOffsetUnits: -2
+      });
+      freshMats.push(mat);
+      return mat;
+    };
+    const addSidePatch = (side, z0, z1, y0, y1, material, offset = 0.012) => {
+      const geo = buildCarSidePatch(spec, side, z0, z1, y0, y1, offset);
+      freshGeos.push(geo);
+      const mesh = new THREE.Mesh(geo, material);
+      chassisPivot.add(mesh);
+      return mesh;
+    };
+    const addLightbar = (y, z, width = 1.02) => {
+      const baseMat = new THREE.MeshStandardNodeMaterial({ color: 0x161a20, roughness: 0.35, metalness: 0.35 });
+      const redMat = new THREE.MeshBasicNodeMaterial({ color: 0xff1f2d });
+      const blueMat = new THREE.MeshBasicNodeMaterial({ color: 0x2e8cff });
+      freshMats.push(baseMat, redMat, blueMat);
+      const base = new THREE.Mesh(new THREE.BoxGeometry(width, 0.055, 0.2), baseMat);
+      base.position.set(0, y, z);
+      chassisPivot.add(base);
+      const half = width * 0.24;
+      for (const [x, mat] of [[-half, redMat], [half, blueMat]]) {
+        const lamp = new THREE.Mesh(new THREE.BoxGeometry(half * 1.65, 0.105, 0.23), mat);
+        lamp.position.set(x, y + 0.045, z);
+        chassisPivot.add(lamp);
+      }
+    };
+    const addLadder = (zRear, zFront, y) => {
+      const railMat = patchMat(0xd6dde5, 0.24, 0.75);
+      for (const x of [-0.42, 0.42]) {
+        const rail = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.025, Math.abs(zFront - zRear), 10), railMat);
+        rail.rotation.x = Math.PI * 0.5;
+        rail.position.set(x, y, (zFront + zRear) / 2);
+        chassisPivot.add(rail);
+      }
+      const rungs = 12;
+      for (let i = 0; i < rungs; i++) {
+        const rung = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.018, 0.84, 8), railMat);
+        rung.rotation.z = Math.PI * 0.5;
+        rung.position.set(0, y, zRear + ((zFront - zRear) * (i + 0.5)) / rungs);
+        chassisPivot.add(rung);
+      }
+    };
+
+    if (spec.name === 'bus') {
+      const glassMat = patchMat(0x122235, 0.08, 0.45);
+      const stripeMat = patchMat(0xe7edf3, 0.32, 0.2);
+      for (const side of [-1, 1]) {
+        for (let z = -7.2; z <= 0.0; z += 1.52) {
+          addSidePatch(side, z - 0.6, z + 0.6, 1.6, 2.13, glassMat);
+        }
+        addSidePatch(side, -7.7, 0.95, 0.94, 1.15, stripeMat, 0.01);
+        addSidePatch(side, -1.2, -0.35, 1.3, 2.35, glassMat, 0.013);
+      }
+      const signMat = patchMat(0x090c11, 0.28, 0.1);
+      const sign = new THREE.Mesh(new THREE.BoxGeometry(1.25, 0.23, 0.045), signMat);
+      sign.position.set(0, 2.64, 1.87);
+      chassisPivot.add(sign);
+      const signBar = new THREE.Mesh(new THREE.BoxGeometry(1.05, 0.1, 0.01), patchMat(0xffb22e, 0.35, 0.2));
+      signBar.position.set(0, 2.64, 1.895);
+      chassisPivot.add(signBar);
+    }
+
+    if (spec.name === 'ambulance') {
+      const redMat = patchMat(0xd51c27, 0.36, 0.15);
+      const crossMat = patchMat(0xffffff, 0.3, 0.15);
+      for (const side of [-1, 1]) {
+        addSidePatch(side, 0.72, -3.08, 0.5, 0.72, redMat, 0.01);
+        const crossH = new THREE.Mesh(new THREE.BoxGeometry(0.016, 0.08, 0.28), crossMat);
+        crossH.position.set(side * 0.99, 0.92, -0.9);
+        chassisPivot.add(crossH);
+        const crossV = new THREE.Mesh(new THREE.BoxGeometry(0.016, 0.26, 0.08), crossMat);
+        crossV.position.set(side * 0.991, 0.92, -0.9);
+        chassisPivot.add(crossV);
+      }
+      addLightbar(2.12, 1.32, 0.86);
+    }
+
+    if (spec.name === 'firetruck') {
+      const goldMat = patchMat(0xf2c94c, 0.36, 0.25);
+      for (const side of [-1, 1]) addSidePatch(side, 0.7, -5.3, 0.64, 0.86, goldMat, 0.01);
+      addLightbar(2.12, 1.35, 0.92);
+      addLadder(-5.3, -1.1, 2.22);
+    }
+
+    if (spec.name === 'police') addLightbar(1.48, -0.08, 0.96);
+
     // 3. High-Detail NY Empire Gold License Plates on the raked bumpers, tilted to follow the fascias
     const nyPlateTex = createNYLicensePlateTexture();
     freshTexs.push(nyPlateTex);
@@ -705,11 +819,13 @@ class ThirdPersonControllerManager {
     const taxiWheelMat = createCarWheelMaterial({ wheelRadius: spec.wheelRadius });
 
     const wheels = [];
+    const frontZ = spec.wheelZFront ?? spec.wheelZ;
+    const rearZ = spec.wheelZRear ?? -spec.wheelZ;
     const wheelCoords = [
-      { side: -1, z: spec.wheelZ, isFront: true },
-      { side: 1, z: spec.wheelZ, isFront: true },
-      { side: -1, z: -spec.wheelZ, isFront: false },
-      { side: 1, z: -spec.wheelZ, isFront: false }
+      { side: -1, z: frontZ, isFront: true },
+      { side: 1, z: frontZ, isFront: true },
+      { side: -1, z: rearZ, isFront: false },
+      { side: 1, z: rearZ, isFront: false }
     ];
     for (const wc of wheelCoords) {
       const steerPivot = new THREE.Group();
@@ -746,6 +862,15 @@ class ThirdPersonControllerManager {
 
     this.scene.add(root);
 
+    // Buses and fire engines need a wider chase camera. With the sedan's 5.5 m boom the camera would sit
+    // inside the bus body, which is why the vehicle looked like a floating roof instead of a bus.
+    const chaseForBody = {
+      bus: { distance: 15.5, height: 5.4, targetY: 1.7 },
+      firetruck: { distance: 12.5, height: 4.4, targetY: 1.35 },
+      ambulance: { distance: 9.2, height: 3.2, targetY: 1.15 },
+      limo: { distance: 9.2, height: 2.9, targetY: 1.0 }
+    }[spec.name] || { distance: 5.5, height: 2.12, targetY: 0.96 };
+
     return {
       type: 'car',
       kind: spec.name,
@@ -776,9 +901,9 @@ class ThirdPersonControllerManager {
       lastCollisionSpark: null,
       steerAngle: 0,
       wheelSpin: 0,
-      cameraTargetOffset: new THREE.Vector3(0, 0.96, 0),
-      chaseDistance: 5.5,
-      chaseHeight: 2.12
+      cameraTargetOffset: new THREE.Vector3(0, chaseForBody.targetY, 0),
+      chaseDistance: chaseForBody.distance,
+      chaseHeight: chaseForBody.height
     };
   }
 
@@ -818,29 +943,73 @@ class ThirdPersonControllerManager {
       roughness: 0.22,
       metalness: 0.25
     });
+    const accentMat = new THREE.MeshStandardNodeMaterial({
+      color: style.accent ?? 0xffffff,
+      roughness: 0.3,
+      metalness: 0.38
+    });
+    const brakeMat = new THREE.MeshStandardNodeMaterial({
+      color: 0x9aa5b2,
+      roughness: 0.22,
+      metalness: 0.82
+    });
+    const screenMat = new THREE.MeshStandardNodeMaterial({
+      color: 0x7fc8f4,
+      roughness: 0.04,
+      metalness: 0.1,
+      transparent: true,
+      opacity: 0.4,
+      side: THREE.DoubleSide
+    });
+    const tailMat = new THREE.MeshBasicNodeMaterial({ color: 0xff2030 });
+    const amberMat = new THREE.MeshBasicNodeMaterial({ color: 0xff9b1f });
+    const plateMat = new THREE.MeshStandardNodeMaterial({
+      color: 0xf0eccb,
+      emissive: 0x151208,
+      roughness: 0.48
+    });
+    const bodyType = style.body || 'road';
 
     // Fat road tyres and thick rims read as a motorbike, not a pedal bicycle.
     const wheelTorusGeo = new THREE.TorusGeometry(0.34, 0.075, 12, 24);
     wheelTorusGeo.rotateY(Math.PI * 0.5);
     const rimTorusGeo = new THREE.TorusGeometry(0.29, 0.025, 8, 24);
     rimTorusGeo.rotateY(Math.PI * 0.5);
-
+    const brakeDiscGeo = new THREE.CylinderGeometry(0.185, 0.185, 0.018, 20);
+    brakeDiscGeo.rotateZ(Math.PI * 0.5);
+    // Keep the wheels as named variables (the animation code spins these).
     const frontWheel = new THREE.Mesh(wheelTorusGeo, tireMat);
     frontWheel.add(new THREE.Mesh(rimTorusGeo, chromeMat));
     frontWheel.position.set(0, 0.38, 0.62);
+    const frontDisc = new THREE.Mesh(brakeDiscGeo, brakeMat);
+    frontDisc.position.set(0.07, 0, 0);
+    frontWheel.add(frontDisc);
     leanPivot.add(frontWheel);
 
     const rearWheel = new THREE.Mesh(wheelTorusGeo, tireMat);
     rearWheel.add(new THREE.Mesh(rimTorusGeo, chromeMat));
     rearWheel.position.set(0, 0.38, -0.62);
+    const rearDisc = new THREE.Mesh(brakeDiscGeo, brakeMat);
+    rearDisc.position.set(0.07, 0, 0);
+    rearWheel.add(rearDisc);
     leanPivot.add(rearWheel);
 
+    // Curved mudguards give each machine a finished silhouette instead of an exposed wheel.
+    const fenderGeo = new THREE.TorusGeometry(0.41, 0.045, 8, 16, Math.PI * 0.7);
+    fenderGeo.rotateY(Math.PI * 0.5);
+    for (const [wheel, z, tilt, material] of [
+      [frontWheel, 0.62, 0.65, bodyType === 'dirt' ? accentMat : frameMat],
+      [rearWheel, -0.62, 0.72, frameMat]
+    ]) {
+      const fender = new THREE.Mesh(fenderGeo, material);
+      fender.rotation.x = tilt;
+      fender.position.copy(wheel.position);
+      leanPivot.add(fender);
+    }
+
     // Rear red LED safety strobe on seatpost
-    const tailLed = new THREE.Mesh(
-      new THREE.SphereGeometry(0.032, 8, 8),
-      new THREE.MeshBasicNodeMaterial({ color: 0xff1e26 })
-    );
-    tailLed.position.set(0, 0.86, -0.32);
+    const tailLed = new THREE.Mesh(new THREE.SphereGeometry(0.032, 8, 8), tailMat);
+    tailLed.position.set(0, 0.76, -0.7);
     leanPivot.add(tailLed);
 
     // Fuel tank and engine block replace the old thin pedal-bike frame triangle.
@@ -891,15 +1060,139 @@ class ThirdPersonControllerManager {
     saddle.position.set(0, 0.96, -0.28);
     leanPivot.add(saddle);
 
-    const fork = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.016, 0.68, 10), chromeMat);
-    fork.rotation.x = -0.24;
-    fork.position.set(0, 0.68, 0.48);
-    leanPivot.add(fork);
+    // Twin telescopic forks and a triple clamp; the old single rod made the front end look like a toy.
+    for (const side of [-1, 1]) {
+      const forkTube = new THREE.Mesh(new THREE.CylinderGeometry(0.022, 0.017, 0.72, 10), chromeMat);
+      forkTube.rotation.x = -0.24;
+      forkTube.position.set(side * 0.105, 0.68, 0.48);
+      leanPivot.add(forkTube);
+      const forkBoot = new THREE.Mesh(new THREE.CylinderGeometry(0.036, 0.028, 0.24, 10), engineMat);
+      forkBoot.rotation.x = -0.24;
+      forkBoot.position.set(side * 0.105, 0.88, 0.435);
+      leanPivot.add(forkBoot);
+    }
+    const tripleClamp = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.055, 0.11), engineMat);
+    tripleClamp.position.set(0, 1.02, 0.4);
+    leanPivot.add(tripleClamp);
 
     const handlebar = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.018, 0.48, 10), chromeMat);
     handlebar.rotation.z = Math.PI * 0.5;
     handlebar.position.set(0, 0.98, 0.40);
     leanPivot.add(handlebar);
+
+    // Mirrors, indicators, registration plate and a proper swingarm finish the street-legal look.
+    for (const side of [-1, 1]) {
+      const mirrorStem = new THREE.Mesh(new THREE.CylinderGeometry(0.008, 0.008, 0.16, 8), engineMat);
+      mirrorStem.rotation.z = Math.PI * 0.5;
+      mirrorStem.position.set(side * 0.25, 0.99, 0.4);
+      leanPivot.add(mirrorStem);
+      const mirror = new THREE.Mesh(new THREE.SphereGeometry(0.055, 10, 8), chromeMat);
+      mirror.scale.set(1.1, 0.78, 0.25);
+      mirror.position.set(side * 0.34, 1.01, 0.41);
+      leanPivot.add(mirror);
+      const frontSignal = new THREE.Mesh(new THREE.SphereGeometry(0.031, 8, 6), amberMat);
+      frontSignal.position.set(side * 0.27, 0.8, 0.48);
+      leanPivot.add(frontSignal);
+      const rearSignal = new THREE.Mesh(new THREE.SphereGeometry(0.029, 8, 6), amberMat);
+      rearSignal.position.set(side * 0.2, 0.68, -0.8);
+      leanPivot.add(rearSignal);
+    }
+    const plate = new THREE.Mesh(new THREE.BoxGeometry(0.19, 0.105, 0.014), plateMat);
+    plate.position.set(0, 0.61, -0.91);
+    plate.rotation.x = -0.16;
+    leanPivot.add(plate);
+    for (const side of [-1, 1]) {
+      const swingarm = new THREE.Mesh(new THREE.CylinderGeometry(0.026, 0.026, 0.76, 8), engineMat);
+      swingarm.rotation.x = Math.PI * 0.5;
+      swingarm.position.set(side * 0.115, 0.4, -0.35);
+      leanPivot.add(swingarm);
+    }
+    const chainGuard = new THREE.Mesh(new THREE.BoxGeometry(0.032, 0.085, 0.62), engineMat);
+    chainGuard.position.set(-0.17, 0.41, -0.36);
+    leanPivot.add(chainGuard);
+
+    const isSport = bodyType === 'sport';
+    const isDirt = bodyType === 'dirt';
+    const isCruiser = bodyType === 'cruiser';
+    const isScooter = bodyType === 'scooter';
+
+    if (isSport) {
+      const fairing = new THREE.Mesh(new THREE.SphereGeometry(0.24, 16, 12), frameMat);
+      fairing.scale.set(0.84, 0.72, 1.12);
+      fairing.position.set(0, 0.73, 0.33);
+      leanPivot.add(fairing);
+      const bellyPan = new THREE.Mesh(new THREE.SphereGeometry(0.19, 14, 10), frameMat);
+      bellyPan.scale.set(1.05, 0.48, 1.5);
+      bellyPan.position.set(0, 0.44, 0.12);
+      leanPivot.add(bellyPan);
+      for (const side of [-1, 1]) {
+        const flash = new THREE.Mesh(new THREE.BoxGeometry(0.014, 0.06, 0.46), accentMat);
+        flash.position.set(side * 0.195, 0.72, 0.2);
+        leanPivot.add(flash);
+      }
+      const screen = new THREE.Mesh(new THREE.PlaneGeometry(0.3, 0.22), screenMat);
+      screen.position.set(0, 1.07, 0.5);
+      screen.rotation.x = -0.45;
+      leanPivot.add(screen);
+    } else if (bodyType === 'road') {
+      const screen = new THREE.Mesh(new THREE.PlaneGeometry(0.26, 0.16), screenMat);
+      screen.position.set(0, 1.08, 0.48);
+      screen.rotation.x = -0.42;
+      leanPivot.add(screen);
+    }
+
+    if (isDirt) {
+      const highFender = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.035, 0.68), accentMat);
+      highFender.position.set(0, 0.8, 0.63);
+      highFender.rotation.x = 0.16;
+      leanPivot.add(highFender);
+      const numberBoard = new THREE.Mesh(new THREE.BoxGeometry(0.25, 0.19, 0.035), plateMat);
+      numberBoard.position.set(0, 1.02, 0.48);
+      numberBoard.rotation.x = -0.18;
+      leanPivot.add(numberBoard);
+      const cargoRack = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.035, 0.32), engineMat);
+      cargoRack.position.set(0, 0.83, -0.62);
+      leanPivot.add(cargoRack);
+    }
+
+    if (isCruiser) {
+      const windscreen = new THREE.Mesh(new THREE.PlaneGeometry(0.38, 0.3), screenMat);
+      windscreen.position.set(0, 1.14, 0.37);
+      windscreen.rotation.x = -0.35;
+      leanPivot.add(windscreen);
+      for (const side of [-1, 1]) {
+        const saddlebag = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.27, 0.38), engineMat);
+        saddlebag.position.set(side * 0.27, 0.57, -0.49);
+        leanPivot.add(saddlebag);
+        const leatherTrim = new THREE.Mesh(new THREE.BoxGeometry(0.17, 0.03, 0.39), accentMat);
+        leatherTrim.position.set(side * 0.27, 0.7, -0.49);
+        leanPivot.add(leatherTrim);
+      }
+    }
+
+    if (isScooter) {
+      tank.visible = false;
+      topTube.visible = false;
+      downTube.visible = false;
+      seatTube.visible = false;
+      saddle.scale.set(1.35, 1.05, 0.78);
+      const legShield = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.72, 0.13), frameMat);
+      legShield.position.set(0, 0.76, 0.43);
+      legShield.rotation.x = 0.16;
+      leanPivot.add(legShield);
+      const floorboard = new THREE.Mesh(new THREE.BoxGeometry(0.44, 0.07, 0.7), frameMat);
+      floorboard.position.set(0, 0.34, 0.13);
+      leanPivot.add(floorboard);
+      const rearPanel = new THREE.Mesh(new THREE.BoxGeometry(0.43, 0.36, 0.55), frameMat);
+      rearPanel.position.set(0, 0.62, -0.45);
+      leanPivot.add(rearPanel);
+      const topCase = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.26, 0.32), engineMat);
+      topCase.position.set(0, 0.91, -0.63);
+      leanPivot.add(topCase);
+      const boxStripe = new THREE.Mesh(new THREE.BoxGeometry(0.035, 0.17, 0.33), accentMat);
+      boxStripe.position.set(0.172, 0.91, -0.63);
+      leanPivot.add(boxStripe);
+    }
 
     // Keep the pedal-crank objects for the shared bike entity API, but hide them on the motorbike.
     const bikeFrame = {

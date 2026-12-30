@@ -77,7 +77,9 @@ const CAR_KINDS = {
   suv: { half: 2.3, halfWidth: 0.92, axle: 1.4, halfL: 2.22, mass: 2100, engine: 'suv' },
   minivan: { half: 2.6, halfWidth: 0.92, axle: 1.52, halfL: 2.52, mass: 2000, engine: 'sedan' },
   pickup: { half: 2.86, halfWidth: 0.96, axle: 1.92, halfL: 2.78, mass: 2400, engine: 'suv' },
-  van: { half: 2.96, halfWidth: 0.95, axle: 1.8, halfL: 2.88, mass: 2700, engine: 'suv' }
+  van: { half: 2.96, halfWidth: 0.95, axle: 1.8, halfL: 2.88, mass: 2700, engine: 'suv' },
+  sports: { half: 2.2, halfWidth: 0.88, axle: 1.32, halfL: 2.1, mass: 1450, engine: 'sedan' },
+  muscle: { half: 2.36, halfWidth: 0.92, axle: 1.5, halfL: 2.28, mass: 1750, engine: 'suv' }
 };
 
 // Retire distant actors even when looking their way: keeping them indefinitely starves upcoming streets.
@@ -329,12 +331,27 @@ function createTrafficSystem(scene, sidewalks, obstacles, signalIntersections) {
       { col: new THREE.Color(0x1f3354), style: carStyleCode({ livery: 0, metallic: 0, trim: 2, wheel: 0 }) }, // Navy Blue
       { col: new THREE.Color(0xf4f5f6), style: carStyleCode({ livery: 0, metallic: 0, trim: 2, wheel: 1 }) }, // Fleet White
       { col: new THREE.Color(0x9b1c1f), style: carStyleCode({ livery: 0, metallic: 0, trim: 2, wheel: 0 }) }  // Flame Red
+    ],
+    sports: [
+      { col: new THREE.Color(0xd9232f), style: carStyleCode({ livery: 0, metallic: 1, trim: 2, wheel: 2 }) },
+      { col: new THREE.Color(0x1d55c7), style: carStyleCode({ livery: 0, metallic: 1, trim: 1, wheel: 2 }) },
+      { col: new THREE.Color(0xf2f4f7), style: carStyleCode({ livery: 0, metallic: 1, trim: 2, wheel: 1 }) },
+      { col: new THREE.Color(0x1b1f26), style: carStyleCode({ livery: 3, metallic: 1, trim: 2, wheel: 3 }) },
+      { col: new THREE.Color(0xf0b91b), style: carStyleCode({ livery: 0, metallic: 1, trim: 2, wheel: 2 }) }
+    ],
+    muscle: [
+      { col: new THREE.Color(0x11161d), style: carStyleCode({ livery: 0, metallic: 1, trim: 2, wheel: 2 }) },
+      { col: new THREE.Color(0x166b3a), style: carStyleCode({ livery: 0, metallic: 1, trim: 1, wheel: 1 }) },
+      { col: new THREE.Color(0x8f1a1d), style: carStyleCode({ livery: 0, metallic: 0, trim: 2, wheel: 2 }) },
+      { col: new THREE.Color(0xf2f3f5), style: carStyleCode({ livery: 0, metallic: 0, trim: 2, wheel: 1 }) },
+      { col: new THREE.Color(0x274b86), style: carStyleCode({ livery: 0, metallic: 1, trim: 1, wheel: 1 }) }
     ]
   };
-  // Of every 20 cars: 4 yellow cabs, 5 sedans, 6 SUVs, 2 delivery vans, 2 minivans & a pickup. NYPD cruisers are sedans
-  // or Interceptor SUVs, green Boro cabs sedans or SUVs.
-  const FLEET_MIX = ['taxi', 'sedan', 'van', 'sedan', 'suv', 'taxi', 'suv', 'minivan', 'suv', 'pickup',
-    'taxi', 'sedan', 'suv', 'van', 'suv', 'taxi', 'minivan', 'sedan', 'suv', 'sedan'];
+  // Of every 24 cars: yellow cabs, sedans, SUVs, vans, minivans, pickups, sports coupes and muscle cars.
+  // NYPD cruisers are sedans or Interceptor SUVs, green Boro cabs sedans or SUVs.
+  const FLEET_MIX = ['taxi', 'sedan', 'van', 'sports', 'suv', 'taxi', 'suv', 'minivan', 'muscle', 'pickup',
+    'taxi', 'sedan', 'suv', 'van', 'sports', 'taxi', 'minivan', 'sedan', 'suv', 'muscle',
+    'taxi', 'sedan', 'sports', 'suv'];
 
   const cars = [];
   const counts = Object.fromEntries(Object.keys(CAR_KINDS).map((kind) => [kind, 0]));
@@ -2284,16 +2301,25 @@ function createTrafficSystem(scene, sidewalks, obstacles, signalIntersections) {
 
   function stealNearest(x, z, range = 4) {
     let best = null;
-    let bestD = range * range;
-    for (const v of cars) {
+    let bestD = Infinity;
+    for (const v of [...cars, ...buses]) {
       if (!v.edge || !Number.isFinite(v.x)) continue;
       const dx = v.x - x;
       const dz = v.z - z;
       const d = dx * dx + dz * dz;
-      if (d < bestD) { bestD = d; best = v; }
+      // A city bus is long: the driver's door can be several metres from its pivot. Give buses a
+      // slightly larger interaction radius so they can be taken from the front or rear doors.
+      const reach = v.bus ? range + 5 : range;
+      if (d < reach * reach && d < bestD) { bestD = d; best = v; }
     }
     if (!best) return null;
-    const stolen = { bodyType: best.bodyType, x: best.x, z: best.z, yaw: best.yaw || 0, isPolice: !!best.isPolice };
+    const stolen = {
+      bodyType: best.bus ? 'bus' : best.bodyType,
+      x: best.x,
+      z: best.z,
+      yaw: best.yaw || 0,
+      isPolice: !!best.isPolice
+    };
     best.edge = null;
     best.conn = null;
     best.trail = null;

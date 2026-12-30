@@ -438,6 +438,28 @@ test('drivers stop short of someone lying in their way, not of someone off to th
   assert.equal(fallenGap(car), Infinity);
 });
 
+test('stealing a city bus returns a bus body and removes that bus from traffic', () => {
+  const cars = [{ x: 100, z: 0, edge: {}, bodyType: 'sedan', yaw: 0 }];
+  const buses = [
+    { bus: true, x: 0, z: 0, edge: {}, conn: {}, trail: {}, yaw: 0.5, speed: 8 },
+    { bus: true, x: 0, z: 40, edge: {}, conn: {}, trail: {}, yaw: 0, speed: 8 }
+  ];
+  const stealNearest = trafficFunction('stealNearest', { cars, buses, Math });
+
+  // A bus is long, so its interaction radius is 5 m wider than a car's. It is still out of reach at 9.1 m with range 4.
+  assert.equal(stealNearest(0, 9.1, 4), null, 'a bus further than the extended radius is not stolen');
+
+  const stolen = stealNearest(0, 8, 4);
+  assert.ok(stolen, 'a bus within the extended radius can be stolen');
+  assert.equal(stolen.bodyType, 'bus', 'the stolen body is a full player bus');
+  assert.equal(stolen.x, 0, 'the player takes over at the bus position');
+  assert.equal(stolen.z, 0);
+  assert.equal(stolen.yaw, 0.5, 'the bus heading carries over');
+  assert.equal(buses[0].edge, null, 'the stolen bus leaves the traffic network');
+  assert.equal(buses[0].x, -99999, 'the stolen bus is parked far away for traffic updates');
+  assert.ok(buses[1].edge, 'other buses stay in traffic');
+});
+
 test('city traffic favours both left and right turns over driving straight on', () => {
   const context = {
     weights: [],

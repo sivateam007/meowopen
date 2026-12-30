@@ -10,6 +10,7 @@ const TELEPORT_LOCATIONS = {
   empire: { x: 4, z: 477, heading: 0 },
   bryant: { x: -306.7, z: 84.5, heading: Math.PI / 2 },
   henge: { x: 233.1, z: 636.9, heading: -Math.PI / 2 },
+  ammunation: { x: -581, z: 636, heading: 0 },
   timessq: { x: -581.2, z: -324.1, heading: 0 },
   grandcentral: { x: 303, z: 163.4, heading: Math.PI },
   flatiron: { x: 4, z: 1352.7, heading: 0 }
@@ -19,8 +20,8 @@ const { WEAPON_PICKUPS, HEALTH_PICKUPS, collectWeaponPickup, collectHealthPickup
   imports: { './city-config.js': { TELEPORT_LOCATIONS } }
 });
 
-test('weapon pickups are the three pistol points', () => {
-  assert.equal(JSON.stringify(WEAPON_PICKUPS), JSON.stringify(['empire', 'bryant', 'henge']));
+test('weapon pickups include the three landmark pistol points and Ammu-Nation', () => {
+  assert.equal(JSON.stringify(WEAPON_PICKUPS), JSON.stringify(['empire', 'bryant', 'henge', 'ammunation']));
 });
 
 test('collecting walks over a pickup point collects it', () => {
@@ -30,6 +31,8 @@ test('collecting walks over a pickup point collects it', () => {
   assert.ok(collected.has('empire'), 'the pickup point is marked collected');
   assert.equal(collectWeaponPickup(collected, at('bryant')), 'bryant');
   assert.equal(collectWeaponPickup(collected, at('henge')), 'henge');
+  assert.equal(collectWeaponPickup(collected, at('ammunation')), 'ammunation');
+  assert.equal(collectWeaponPickup(collected, at('ammunation')), null, 'collected pickups are skipped');
   assert.equal(collectWeaponPickup(collected, at('henge')), null, 'collected pickups are skipped');
   assert.equal(collectWeaponPickup(collected, { x: 0, z: 0 }), null, 'points without a pickup collect nothing');
 });

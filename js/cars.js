@@ -481,6 +481,165 @@ BODY_SPECS.minivan = {
   privacyGlass: true
 };
 
+// GTA-style extra fleet. These reuse the proven sedan/van proportions but get distinct roofs, long
+// wheelbases, emergency lighting and custom livery details in controllers.js.
+BODY_SPECS.sports = {
+  ...BODY_SPECS.sedan,
+  name: 'sports',
+  zFront: 2.34,
+  zRear: -2.05,
+  wheelRadius: 0.34,
+  wheelZ: 1.32,
+  wheelX: 0.84,
+  archGap: 0.028,
+  cabin: {
+    ...BODY_SPECS.sedan.cabin,
+    roofFront: -0.12,
+    roofRear: -0.95,
+    deck: -1.55,
+    glassEnd: -1.38,
+    roofY: [[-0.12, 1.3], [-0.55, 1.35], [-0.95, 1.31]],
+    pillars: [-0.36]
+  },
+  interior: { seats: [-0.55] },
+  doors: [0.82, -0.45],
+  handles: [-0.28]
+};
+BODY_SPECS.muscle = {
+  ...BODY_SPECS.sedan,
+  name: 'muscle',
+  zFront: 2.4,
+  zRear: -2.32,
+  wheelRadius: 0.37,
+  wheelZ: 1.5,
+  wheelX: 0.86,
+  archGap: 0.04,
+  cabin: {
+    ...BODY_SPECS.sedan.cabin,
+    cowl: 0.92,
+    roofFront: 0.12,
+    roofRear: -0.86,
+    deck: -1.48,
+    glassEnd: -1.22,
+    roofY: [[0.12, 1.34], [-0.36, 1.38], [-0.86, 1.34]],
+    pillars: [-0.22]
+  },
+  interior: { seats: [-0.48] },
+  doors: [1.0, -0.26],
+  handles: [-0.68]
+};
+BODY_SPECS.limo = {
+  ...BODY_SPECS.sedan,
+  name: 'limo',
+  zFront: 2.36,
+  zRear: -4.5,
+  wheelRadius: 0.37,
+  wheelZ: 1.46,
+  wheelZFront: 1.5,
+  wheelZRear: -3.05,
+  wheelX: 0.85,
+  cabin: {
+    ...BODY_SPECS.sedan.cabin,
+    roofRear: -3.2,
+    deck: -4.05,
+    glassEnd: -3.55,
+    roofY: [[-0.02, 1.44], [-1.55, 1.47], [-3.2, 1.42]],
+    pillars: [-0.36, -1.35, -2.28]
+  },
+  interior: { seats: [-0.55, -1.35, -2.2, -3.1] },
+  doors: [0.8, -0.36, -1.2, -2.1, -3.0],
+  handles: [-0.2, -0.86, -1.7, -2.6, -3.4]
+};
+BODY_SPECS.police = {
+  ...BODY_SPECS.sedan,
+  name: 'police',
+  zFront: 2.25,
+  zRear: -2.3
+};
+BODY_SPECS.bus = {
+  ...BODY_SPECS.van,
+  name: 'bus',
+  zFront: 3.0,
+  zRear: -8.2,
+  wheelRadius: 0.5,
+  wheelZ: 1.8,
+  wheelZFront: 2.05,
+  wheelZRear: -6.15,
+  wheelX: 1.04,
+  archGap: 0.06,
+  halfWidth: [[3.0, 1.1], [2.55, 1.22], [1.4, 1.26], [-3.2, 1.27], [-8.2, 1.24]],
+  sill: [[3.0, 0.46], [2.2, 0.5], [-3.2, 0.54], [-8.2, 0.56]],
+  shoulder: [[3.0, 0.9], [2.2, 1.0], [0, 1.06], [-3.2, 1.07], [-8.2, 1.07]],
+  edge: [[2.86, 1.22], [2.2, 1.44], [1.7, 1.78], [0.9, 2.28], [0.2, 2.4], [-1.1, 2.5], [-3.2, 2.5], [-8.2, 2.48]],
+  crown: [[2.86, 0.25], [2.0, 0.18], [-3.2, 0.04], [-8.2, 0.03]],
+  tumble: [[3.0, 0.14], [1.8, 0.08], [-3.2, 0.02], [-8.2, 0.02]],
+  cabin: {
+    ...BODY_SPECS.van.cabin,
+    cowl: 2.25,
+    roofFront: 1.9,
+    roofRear: 0.1,
+    deck: 0.02,
+    glassEnd: 0.25,
+    roofY: [[1.9, 2.62], [0.9, 2.67], [0.1, 2.66]],
+    rail: [1.17, 1.14],
+    pillars: [-0.65]
+  },
+  cargo: {
+    ...BODY_SPECS.van.cargo,
+    rise: [[1.9, 0], [1.65, 0.16], [1.3, 0.3], [0.8, 0.4], [0.1, 0.44], [-8.2, 0.44]],
+    roofEdge: 0.18,
+    bumper: [0.46, 0.68, 0.08]
+  },
+  doors: [1.3, 0.45, -0.7, -2.2, -4.1],
+  handles: [0.6, -0.1, -1.5, -3.0, -5.0],
+  plates: [0.57, 0.86],
+  interior: { seats: [1.15, 0.35], bulkhead: 0.05 },
+  barnDoors: undefined,
+  slidingDoor: [0.45, -0.95, 2.28]
+};
+BODY_SPECS.ambulance = {
+  ...BODY_SPECS.van,
+  name: 'ambulance',
+  zFront: 2.9,
+  zRear: -3.35,
+  wheelRadius: 0.41,
+  wheelX: 0.9,
+  archGap: 0.05,
+  doors: [1.32, 0.36, -0.92],
+  handles: [0.55, 0.18],
+  interior: { seats: [0.62], bulkhead: 0.47 }
+};
+BODY_SPECS.firetruck = {
+  ...BODY_SPECS.van,
+  name: 'firetruck',
+  zFront: 3.0,
+  zRear: -5.6,
+  wheelRadius: 0.49,
+  wheelZ: 1.9,
+  wheelZFront: 1.95,
+  wheelZRear: -3.75,
+  wheelX: 0.98,
+  archGap: 0.06,
+  halfWidth: [[3.0, 1.04], [2.4, 1.12], [1.0, 1.16], [-2.6, 1.16], [-5.6, 1.13]],
+  sill: [[3.0, 0.44], [2.2, 0.48], [-5.6, 0.56]],
+  shoulder: [[3.0, 0.86], [2.2, 0.96], [0, 1.0], [-2.6, 1.02], [-5.6, 1.03]],
+  edge: [[2.86, 1.15], [2.2, 1.34], [1.5, 1.58], [0.5, 1.82], [-2.6, 1.86], [-5.6, 1.84]],
+  crown: [[2.86, 0.2], [1.8, 0.12], [-2.6, 0.06], [-5.6, 0.05]],
+  tumble: [[3.0, 0.12], [1.8, 0.07], [-2.6, 0.02], [-5.6, 0.02]],
+  cargo: {
+    ...BODY_SPECS.van.cargo,
+    rise: [[1.9, 0], [1.65, 0.1], [1.3, 0.24], [0.8, 0.34], [0.1, 0.37], [-5.6, 0.37]],
+    roofEdge: 0.14,
+    bumper: [0.46, 0.62, 0.08]
+  },
+  doors: [1.3, 0.55, -0.9, -2.4, -3.9],
+  handles: [0.55, -0.1, -1.5, -3.1],
+  plates: [0.56, 0.8],
+  interior: { seats: [0.62], bulkhead: 0.47 },
+  barnDoors: undefined,
+  slidingDoor: [0.55, -0.9, 1.95]
+};
+
 // A lamp's centre on the face of the vehicle (u capped to the tip's half-width) and its half-size: [|x|, y, hw, hh]
 function lampSummary(lamp, tipHalfWidth) {
   const [u0, b0, t0] = lamp.inner;
@@ -556,7 +715,7 @@ function bodyProfile(spec) {
   const C0 = smoothCurve(spec.crown);
   const T0 = smoothCurve(spec.tumble);
   const archR = spec.wheelRadius + spec.archGap;
-  const axles = [spec.wheelZ, -spec.wheelZ];
+  const axles = [carFrontAxleZ(spec), carRearAxleZ(spec)];
 
   const rounded = (z, value, key) => {
     const nose = spec.nose[key];
@@ -705,7 +864,7 @@ function bodyStations(spec, detail) {
   }
   const archR = spec.wheelRadius + spec.archGap;
   const k = detail ? 8 : 4;
-  for (const axle of [spec.wheelZ, -spec.wheelZ]) {
+  for (const axle of [carFrontAxleZ(spec), carRearAxleZ(spec)]) {
     for (let i = 0; i <= k; i++) add(axle + archR * Math.cos((i / k) * Math.PI));
     if (!cab) {
       add(axle + archR + 0.006);
@@ -1200,7 +1359,7 @@ function buildBedCover(spec) {
 function buildCarGeometry(spec, includeWheels = true) {
   const parts = [buildCarBody(spec, 1), buildCarCabin(spec, 1), ...buildMirrors(spec)];
   for (const side of [-1, 1]) {
-    for (const z of [-spec.wheelZ, spec.wheelZ]) {
+    for (const z of [carFrontAxleZ(spec), carRearAxleZ(spec)]) {
       if (includeWheels) parts.push(...buildWheelParts(spec, side, true, z));
       else parts.push(buildWheelWell(spec, side, z));
     }
@@ -1211,6 +1370,15 @@ function buildCarGeometry(spec, includeWheels = true) {
   return mergeGeometries(parts);
 }
 
+// Standard cars use a symmetric wheelbase. Long vehicles (limousines, buses and fire engines) can
+// move the front and rear axles independently without changing the rest of the body builder.
+function carFrontAxleZ(spec) {
+  return spec.wheelZFront ?? spec.wheelZ;
+}
+function carRearAxleZ(spec) {
+  return spec.wheelZRear ?? -spec.wheelZ;
+}
+
 // A ~250-triangle stand-in for distant cars (a few pixels tall): the same body & glasshouse lofted from a handful of
 // coarse sections, dark wheel blocks and the taxi's roof sign. Same attributes (partId, uv, normal) as the full
 // model, so it renders with the same material and per-instance paint.
@@ -1218,7 +1386,7 @@ function buildCarProxyGeometry(spec) {
   const parts = [buildCarBody(spec, 0), buildCarCabin(spec, 0)];
   const r = spec.wheelRadius;
   for (const side of [-1, 1]) {
-    for (const z of [-spec.wheelZ, spec.wheelZ]) {
+    for (const z of [carFrontAxleZ(spec), carRearAxleZ(spec)]) {
       const wheel = new THREE.CylinderGeometry(r * 0.96, r * 0.96, r * 0.62, 6)
         .rotateZ(Math.PI * 0.5)
         .translate(side * spec.wheelX, r, z);
@@ -1790,7 +1958,8 @@ function createLoftedCarMaterial(spec, fixedColorHex = null) {
   const wheelCode = vStyle.w;
   const isLivery = (id) => step(abs(livery.sub(id)), 0.25);
 
-  const axleZ = float(spec.wheelZ);
+  const axleZFront = float(Math.abs(carFrontAxleZ(spec)));
+  const axleZRear = float(Math.abs(carRearAxleZ(spec)));
   const wheelR = float(spec.wheelRadius);
   const archR = L.archR;
 
@@ -1874,7 +2043,8 @@ function createLoftedCarMaterial(spec, fixedColorHex = null) {
 
   // Wheel arches: distance from the nearest axle in side view (or from the hub of a centred, spinning wheel)
   const isCenteredWheel = step(abs(p.z), wheelR.add(0.05)).mul(max(isTyre, isAlloy));
-  const wheelVec = mix(vec2(abs(p.z).sub(axleZ), p.y.sub(wheelR)), vec2(p.z, p.y), isCenteredWheel);
+  const axleDistance = select(axleZFront, axleZRear, p.z.greaterThan(0.0));
+  const wheelVec = mix(vec2(abs(p.z).sub(axleDistance), p.y.sub(wheelR)), vec2(p.z, p.y), isCenteredWheel);
   const wheelDist = length(wheelVec);
   const rNorm = wheelDist.div(wheelR);
   // Footprints across the wheel's rings (radial) and spokes (tangential) in the (z, y) wheel plane
@@ -1901,7 +2071,7 @@ function createLoftedCarMaterial(spec, fixedColorHex = null) {
     const lowLine = rearward.mul(0.2).add(sillY + 0.2);
     const low = smoothstep(lowLine, lowLine.sub(0.22), p.y);
     let spray = float(0.0);
-    for (const axle of [spec.wheelZ, -spec.wheelZ]) {
+    for (const axle of [carFrontAxleZ(spec), carRearAxleZ(spec)]) {
       const behind = float(axle - archR).sub(p.z);
       spray = max(spray, smoothstep(0.75, 0.0, behind).mul(step(-0.02, behind)).mul(smoothstep(spec.wheelRadius * 2 + 0.1, sillY, p.y)));
     }

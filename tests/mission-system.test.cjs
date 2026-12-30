@@ -33,8 +33,9 @@ test('the campaign includes pizza, courier, survival and sky missions', () => {
   assert.equal(JSON.stringify(MISSIONS.map((m) => m.id)), JSON.stringify([
     'pizza-delivery', 'taxi-fares', 'package-delivery', 'street-race',
     'sightseeing-tour', 'bike-courier', 'survival', 'sky-tour',
-    'ammu-nation-run', 'pizza-corner-rush', 'depot-supply-run',
-    'vigilante-patrol', 'paramedic-rescue'
+    'ammu-nation-run', 'ammunation-order', 'pizza-corner-rush', 'depot-supply-run',
+    'vigilante-patrol', 'paramedic-rescue', 'ambulance-service', 'firefighter-service',
+    'bus-driver', 'limo-service'
   ]));
   assert.ok(MISSIONS.some((m) => m.type === 'delivery'));
   assert.ok(MISSIONS.some((m) => m.type === 'delivery' && m.deliveries >= 3));
@@ -223,6 +224,24 @@ test('GTA-style side jobs use their own Ammu-Nation, Pizza Corner and depot pick
   assert.equal(depotRoute[0].key, 'depot');
   assert.equal(depotRoute.filter((stop) => stop.kind === 'dropoff').length, 5);
   assert.equal(new Set(depotRoute.map((stop) => stop.id)).size, 6);
+});
+
+test('emergency, bus and limo side jobs bring in the new service vehicles', () => {
+  const ambulance = MISSIONS.find((mission) => mission.id === 'ambulance-service');
+  const fire = MISSIONS.find((mission) => mission.id === 'firefighter-service');
+  const bus = MISSIONS.find((mission) => mission.id === 'bus-driver');
+  const limo = MISSIONS.find((mission) => mission.id === 'limo-service');
+  const gun = MISSIONS.find((mission) => mission.id === 'ammunation-order');
+
+  assert.equal(ambulance.vehicle, 'ambulance');
+  assert.equal(ambulance.requiresMode, 'car');
+  assert.equal(fire.vehicle, 'firetruck');
+  assert.equal(bus.vehicle, 'bus');
+  assert.equal(limo.vehicle, 'limo');
+  assert.equal(limo.type, 'taxi');
+  assert.equal(gun.rewardWeapon, true);
+  assert.equal(buildMissionRoute(gun, 1)[0].key, 'ammunation');
+  assert.equal(buildMissionRoute(ambulance, 1).length, ambulance.stops.length);
 });
 
 test('stopping a mission clears its route and allows a fresh job to start', () => {
